@@ -177,6 +177,17 @@
   .toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--accent);color:#000;padding:10px 18px;border-radius:20px;font-size:.78rem;font-weight:700;opacity:0;pointer-events:none;transition:.25s;z-index:1000;}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
   .toast.error{background:var(--danger);color:#fff;}
+
+  /* VIDEOS Y EQUIPO */
+  .ex-video{position:relative;width:100%;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#000;margin:6px auto 10px;cursor:pointer;}
+  .ex-video.vertical{aspect-ratio:9/16;max-width:210px;}
+  .ex-video img,.ex-video iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover;}
+  .ex-video-play{position:absolute;inset:0;margin:auto;width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.2rem;padding-left:4px;}
+  #mobPlayerVideo .ex-video{max-width:300px;margin:0 auto 12px;}
+  #mobPlayerVideo .ex-video.vertical{max-width:130px;}
+  .te-fields{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px;}
+  .te-fields label{font-size:.64rem;color:var(--muted);min-width:0;}
+  .te-fields input{margin:2px 0 0;padding:7px 6px;font-size:.8rem;text-align:center;background:var(--card);min-width:0;}
 </style>
 </head>
 <body>
@@ -207,9 +218,12 @@
 <div id="mainApp" class="hidden">
   <div id="topbar">
     <h1>ENTRENOMASSA</h1>
-    <div id="userChip" onclick="handleLogout()">
-      <div id="userAvatar">?</div>
-      <span>Salir</span>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <button id="adminBtn" class="icon-btn hidden" style="width:auto;padding:0 10px;font-size:.75rem;" onclick="openAdmin()">⚙️ Admin</button>
+      <div id="userChip" onclick="handleLogout()">
+        <div id="userAvatar">?</div>
+        <span>Salir</span>
+      </div>
     </div>
   </div>
 
@@ -238,6 +252,7 @@
   <div class="tab-panel" id="panel-rutina">
     <div id="daysList"></div>
     <button class="add-btn" onclick="openAddDay()">＋ Agregar día</button>
+    <div id="teamPlansBox" style="margin-bottom:16px;"></div>
     <button class="add-btn" style="border-style:solid;border-color:var(--accent3);color:var(--accent3);margin-top:8px;" onclick="loadSuggestedRoutine2()">⚡ Cargar rutina sugerida — empuje/pierna/tirón/potencia</button>
     <button class="add-btn" style="border-style:solid;border-color:#a855f7;color:#a855f7;margin-top:8px;" onclick="openGenRoutine()">🎯 Generar mi rutina (responde 3 preguntas)</button>
   </div>
@@ -249,6 +264,7 @@
       <div style="font-size:.78rem;color:var(--muted);margin-top:4px;line-height:1.45;">Haces todos los ejercicios seguidos con poco descanso, y después repites la vuelta completa. La app te va marcando el tiempo.</div>
       <div id="circuitWeekStat" style="font-size:.8rem;color:var(--yellow);font-weight:700;margin-top:8px;"></div>
     </div>
+    <div id="teamCircuitList"></div>
     <div style="font-size:.72rem;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-bottom:8px;">Mis circuitos</div>
     <div id="myCircuitList" style="margin-bottom:16px;"></div>
     <div style="font-size:.72rem;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-bottom:8px;">Sugeridos</div>
@@ -296,6 +312,13 @@
       </table>
     </div>
     <div id="recordsBox"></div>
+  </div>
+
+  <!-- ADMIN (se abre desde la barra de arriba) -->
+  <div class="tab-panel" id="panel-admin">
+    <button class="icon-btn" style="width:auto;padding:0 12px;margin-bottom:12px;font-size:.78rem;" onclick="switchTab('inicio')">‹ Inicio</button>
+    <h2 style="font-size:1.3rem;margin-bottom:6px;">Administrar</h2>
+    <div id="adminBody"></div>
   </div>
 
   <!-- TAB: CALENDARIO -->
@@ -440,6 +463,32 @@
   </div>
 </div>
 
+<!-- EQUIPO: DETALLE DE RUTINA -->
+<div class="sheet-overlay" id="teamPlanOverlay" onclick="if(event.target===this)closeTeamPlan()">
+  <div class="sheet">
+    <div class="sheet-head"><h3 id="teamPlanTitle"></h3><button class="icon-btn" onclick="closeTeamPlan()">✕</button></div>
+    <div id="teamPlanBody" style="margin-bottom:16px;"></div>
+    <button class="sheet-btn" style="padding:13px;font-size:.9rem;" onclick="useTeamPlan()">＋ Usar esta rutina</button>
+  </div>
+</div>
+
+<!-- ADMIN: EDITOR DE RUTINA (va antes de "agregar ejercicio" para que esa hoja quede encima) -->
+<div class="sheet-overlay" id="teamEditorOverlay">
+  <div class="sheet">
+    <div class="sheet-head"><h3 id="teTitle"></h3><button class="icon-btn" onclick="closeTeamEditor()">✕</button></div>
+    <div style="display:flex;gap:8px;">
+      <input type="text" id="teIcon" maxlength="4" style="width:64px;text-align:center;flex-shrink:0;" placeholder="🏋️" oninput="teamDraft.icon=this.value">
+      <input type="text" id="teName" placeholder="Nombre (ej: Pretemporada 3 días)" style="flex:1;min-width:0;" oninput="teamDraft.name=this.value">
+    </div>
+    <input type="text" id="teDesc" placeholder="Descripción corta (opcional)" oninput="teamDraft.description=this.value">
+    <div id="teDays"></div>
+    <button class="add-btn" style="margin-bottom:8px;" onclick="addTeamDay()">＋ Agregar día</button>
+    <select id="teImport" onchange="importTeamDay(this.value)"></select>
+    <button class="sheet-btn" id="teSave" style="margin-top:8px;" onclick="saveTeamRoutine()"></button>
+    <button class="sheet-btn hidden" id="teDelete" style="margin-top:8px;background:none;color:var(--danger);border:1px solid var(--danger);" onclick="deleteTeamRoutine()">🗑 Eliminar rutina</button>
+  </div>
+</div>
+
 <!-- ADD EXERCISE SHEET -->
 <div class="sheet-overlay" id="addExOverlay" onclick="if(event.target===this)closeAddEx()">
   <div class="sheet">
@@ -474,6 +523,26 @@
       <select id="exDbEquipment" onchange="renderExDbResults()"></select>
     </div>
     <div id="exDbResults"></div>
+  </div>
+</div>
+
+<!-- ADMIN: ASIGNAR VIDEO -->
+<div class="sheet-overlay" id="videoOverlay" onclick="if(event.target===this)closeVideoSheet()">
+  <div class="sheet">
+    <div class="sheet-head"><h3>🎬 Video del ejercicio</h3><button class="icon-btn" onclick="closeVideoSheet()">✕</button></div>
+    <div id="videoStepPick">
+      <input type="text" id="videoSearch" placeholder="¿De qué ejercicio es? Ej: flexiones, remo..." oninput="renderVideoCandidates()">
+      <div id="videoCandidates"></div>
+    </div>
+    <div id="videoStepLink">
+      <div id="videoExName" style="font-weight:700;font-size:.95rem;margin-bottom:10px;"></div>
+      <input type="url" id="videoLink" placeholder="Pega el link de YouTube" oninput="previewVideoLink()">
+      <div id="videoLinkError" class="hidden" style="font-size:.76rem;color:var(--danger);margin-bottom:8px;">Ese link no parece ser de un video de YouTube.</div>
+      <div id="videoPreview"></div>
+      <div style="font-size:.74rem;color:var(--muted);line-height:1.45;margin-bottom:12px;">Súbelo a YouTube como "No listado". Si queda "Privado", nadie más lo podrá ver.</div>
+      <button class="sheet-btn" onclick="saveVideo()">Guardar video</button>
+      <button class="sheet-btn hidden" id="videoDelete" style="margin-top:8px;background:none;color:var(--danger);border:1px solid var(--danger);" onclick="deleteVideo()">🗑 Quitar video</button>
+    </div>
   </div>
 </div>
 
@@ -597,6 +666,7 @@
   <div id="mobPlayerMain" style="display:flex;flex-direction:column;flex:1;">
     <div class="mob-progress"><div id="mobPlayerProgress"></div></div>
     <div style="text-align:center;">
+      <div id="mobPlayerVideo" class="hidden"></div>
       <img id="mobPlayerGif" class="mob-gif hidden" alt="">
       <div id="mobPlayerName" style="font-family:'Bebas Neue',sans-serif;font-size:1.7rem;letter-spacing:.5px;line-height:1.1;"></div>
       <div id="mobPlayerSide" class="mob-side hidden"></div>
@@ -710,6 +780,9 @@ async function handleLogout(){
   if(!confirm('¿Cerrar sesión?')) return;
   await sb.auth.signOut();
   currentUser = null;
+  IS_ADMIN = false;
+  document.getElementById('adminBtn').classList.add('hidden');
+  switchTabPanel('inicio');
   document.getElementById('mainApp').classList.add('hidden');
   document.getElementById('tabbar').classList.add('hidden');
   document.getElementById('authScreen').classList.remove('hidden');
@@ -721,6 +794,7 @@ async function onLoggedIn(user){
   document.getElementById('tabbar').classList.remove('hidden');
   const label = (user.email || '?')[0].toUpperCase();
   document.getElementById('userAvatar').textContent = label;
+  await loadTeam();
   await loadDays();
   renderInicio();
 }
@@ -732,12 +806,17 @@ async function onLoggedIn(user){
 // ═══════════════════════════════════════════
 // TABS
 // ═══════════════════════════════════════════
-function switchTab(name){
+function switchTabPanel(name){
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('panel-' + name).classList.add('active');
   const tabBtn = document.querySelector(`.tab-btn[data-tab="${name === 'calendario' ? 'inicio' : name}"]`);
   if(tabBtn) tabBtn.classList.add('active');
+}
+function switchTab(name){
+  switchTabPanel(name);
+  if(name === 'admin') renderAdmin();
+  if(name === 'rutina') loadTeam().then(renderTeamPlans);
   if(name === 'inicio') renderInicio();
   if(name === 'progreso') loadProgressExerciseList();
   if(name === 'calendario') renderCalendar();
@@ -909,6 +988,7 @@ function weekdaysLabel(weekdays){
   return ' · ' + order.filter(v => weekdays.includes(v)).map(v => labels[v]).join(' ');
 }
 function renderDays(){
+  renderTeamPlans();
   const box = document.getElementById('daysList');
   if(!DAYS.length){
     box.innerHTML = `<div class="empty-state"><div class="big">🗓️</div>Todavía no tienes días armados.<br>Toca "＋ Agregar día" para empezar.</div>`;
@@ -919,7 +999,7 @@ function renderDays(){
       <div class="day-head">
         <span class="day-type-badge">${DAY_TYPE_ICON[d.day_type]||'✨'}</span>
         <div style="flex:1;cursor:pointer;" onclick="toggleDay('${d.id}')">
-          <div class="day-name">${d.name}</div>
+          <div class="day-name">${escHtml(d.name)}</div>
           <div class="day-count">${d.exercises.length} ejercicio${d.exercises.length===1?'':'s'}${d.exercises.length ? ` · ⏱ ${durationLabel(d)}` : ''}${weekdaysLabel(d.weekdays)} ${d.doneToday ? '· ✅ hecho hoy' : ''}</div>
         </div>
         <div class="day-actions">
@@ -1284,10 +1364,10 @@ function renderExerciseCard(ex, dayId, isFirst, isLast){
     <div class="ex-card" id="excard-${ex.id}">
       <div class="ex-head">
         <div style="display:flex;align-items:center;gap:10px;flex:1;cursor:pointer;" onclick="toggleExDetail('${ex.id}')">
-          ${ex.img ? `<img class="ex-thumb" src="${ex.img}" onerror="this.style.display='none'">` : ''}
+          ${ex.img ? `<img class="ex-thumb" src="${escHtml(ex.img)}" onerror="this.style.display='none'">` : ''}
           <div style="flex:1;">
-            <div class="ex-name">${ex.name} <span id="ex-done-badge-${ex.id}" class="hidden" style="color:var(--green);">✅</span></div>
-            <div class="ex-meta">${ex.series} series × ${ex.reps} · ${ex.rest_sec}s descanso</div>
+            <div class="ex-name">${escHtml(ex.name)} <span id="ex-done-badge-${ex.id}" class="hidden" style="color:var(--green);">✅</span></div>
+            <div class="ex-meta">${ex.series} series × ${escHtml(ex.reps)} · ${ex.rest_sec}s descanso</div>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:3px;">
@@ -1296,8 +1376,8 @@ function renderExerciseCard(ex, dayId, isFirst, isLast){
         </div>
       </div>
       <div class="ex-detail" id="exdetail-${ex.id}">
-        ${ex.gif ? `<img class="ex-gif" src="${ex.gif}" loading="lazy" onerror="this.style.display='none'">` : ''}
-        ${(ex.cues&&ex.cues.length) ? `<div class="cues-box"><ul>${ex.cues.map(c=>`<li>${c}</li>`).join('')}</ul></div>` : ''}
+        ${exMedia(ex)}
+        ${(ex.cues&&ex.cues.length) ? `<div class="cues-box"><ul>${ex.cues.map(c=>`<li>${escHtml(c)}</li>`).join('')}</ul></div>` : ''}
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
           <span style="font-size:.72rem;color:var(--muted);">Series</span>
           <button class="adj-btn" onclick="adjustExerciseSeries('${ex.id}',-1)">−</button>
@@ -1308,7 +1388,7 @@ function renderExerciseCard(ex, dayId, isFirst, isLast){
         <div id="sets-${ex.id}"></div>
         <textarea id="notes-${ex.id}" placeholder="Notas — variación, mejora, qué agarre usar, etc."
           onblur="saveExerciseNotes('${ex.id}')"
-          style="width:100%;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:8px 10px;font-size:.76rem;font-family:inherit;margin-top:8px;resize:vertical;min-height:38px;">${ex.notes || ''}</textarea>
+          style="width:100%;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:8px 10px;font-size:.76rem;font-family:inherit;margin-top:8px;resize:vertical;min-height:38px;">${escHtml(ex.notes)}</textarea>
         <div class="ex-row-btns">
           <button class="ex-btn-sm timer" onclick="launchTimer('${ex.id}')">⏱ Cronómetro</button>
           <button class="ex-btn-sm danger" onclick="deleteExercise('${ex.id}','${dayId}')">🗑 Quitar</button>
@@ -1391,7 +1471,7 @@ function renderSetRows(exId, presetLogs, suggestedLogs){
       <div class="set-row">
         <div class="set-num">${i}</div>
         <input type="number" inputmode="decimal" placeholder="kg" id="w-${exId}-${i}" value="${wVal}">
-        <input type="number" inputmode="numeric" placeholder="${ex.reps}" id="r-${exId}-${i}" value="${rVal}">
+        <input type="number" inputmode="numeric" placeholder="${escHtml(ex.reps)}" id="r-${exId}-${i}" value="${rVal}">
         <button class="set-save${savedClass}" id="save-${exId}-${i}" onclick="saveSet('${exId}',${i})">✓</button>
       </div>`;
   }
@@ -1525,6 +1605,12 @@ async function addWarmupTemplate(i){
 }
 
 async function insertExercise(dayId, fields){
+  if(String(dayId).startsWith('team:')){ // viene del editor de rutinas del equipo
+    teamDraft.days[+dayId.slice(5)].exercises.push(cleanTeamExercise(fields));
+    renderTeamEditor();
+    showToast(`✅ "${fields.name}" agregado`);
+    return;
+  }
   const d = DAYS.find(x => x.id === dayId);
   const sort_order = d.exercises.length ? Math.max(...d.exercises.map(e=>e.sort_order))+1 : 0;
   await sb.from('exercises').insert({
@@ -1966,16 +2052,16 @@ function renderExerciseCardSession(ex){
   return `
     <div class="ex-card" id="sm-excard-${ex.id}">
       <div class="ex-head" onclick="toggleExDetailSession('${ex.id}')" style="cursor:pointer;">
-        ${ex.img ? `<img class="ex-thumb" src="${ex.img}" onerror="this.style.display='none'">` : ''}
+        ${ex.img ? `<img class="ex-thumb" src="${escHtml(ex.img)}" onerror="this.style.display='none'">` : ''}
         <div style="flex:1;">
-          <div class="ex-name">${ex.name} <span id="sm-ex-done-badge-${ex.id}" class="hidden" style="color:var(--green);">✅</span></div>
-          <div class="ex-meta">${ex.series} series × ${ex.reps} · ${ex.rest_sec}s descanso</div>
+          <div class="ex-name">${escHtml(ex.name)} <span id="sm-ex-done-badge-${ex.id}" class="hidden" style="color:var(--green);">✅</span></div>
+          <div class="ex-meta">${ex.series} series × ${escHtml(ex.reps)} · ${ex.rest_sec}s descanso</div>
         </div>
       </div>
       <div class="ex-detail" id="sm-exdetail-${ex.id}">
-        ${ex.gif ? `<img class="ex-gif" src="${ex.gif}" loading="lazy" onerror="this.style.display='none'">` : ''}
-        ${(ex.cues&&ex.cues.length) ? `<div class="cues-box"><ul>${ex.cues.map(c=>`<li>${c}</li>`).join('')}</ul></div>` : ''}
-        ${ex.notes ? `<div class="cues-box" style="border-color:var(--accent3);"><b>📝 Tu nota:</b> ${ex.notes}</div>` : ''}
+        ${exMedia(ex)}
+        ${(ex.cues&&ex.cues.length) ? `<div class="cues-box"><ul>${ex.cues.map(c=>`<li>${escHtml(c)}</li>`).join('')}</ul></div>` : ''}
+        ${ex.notes ? `<div class="cues-box" style="border-color:var(--accent3);"><b>📝 Tu nota:</b> ${escHtml(ex.notes)}</div>` : ''}
         <div class="set-hint">Serie · Peso (kg) · Reps</div>
         <div id="sm-sets-${ex.id}"></div>
         <button class="ex-btn-sm timer" style="width:100%;margin-top:8px;" onclick="launchTimer('${ex.id}')">⏱ Cronómetro</button>
@@ -2002,7 +2088,7 @@ function renderSetRowsSession(exId, presetLogs, suggestedLogs){
       <div class="set-row">
         <div class="set-num">${i}</div>
         <input type="number" inputmode="decimal" placeholder="kg" id="sm-w-${exId}-${i}" value="${wVal}">
-        <input type="number" inputmode="numeric" placeholder="${ex.reps}" id="sm-r-${exId}-${i}" value="${rVal}">
+        <input type="number" inputmode="numeric" placeholder="${escHtml(ex.reps)}" id="sm-r-${exId}-${i}" value="${rVal}">
         <button class="set-save${savedClass}" id="sm-save-${exId}-${i}" onclick="saveSetSession('${exId}',${i})">✓</button>
       </div>`;
   }
@@ -2496,7 +2582,14 @@ function updateGuidedUI(){
   document.getElementById('mobPlayerCue').textContent = show.cue || '';
   const gifEl = document.getElementById('mobPlayerGif');
   const item = show.dbId && EXDB ? EXDB.find(e => e.id === show.dbId) : null;
-  if(item){
+  const video = videoFor({ name: show.name, dbId: g.kind === 'circuit' ? show.dbId : null });
+  const videoEl = document.getElementById('mobPlayerVideo');
+  if((videoEl.dataset.vid || '') !== (video ? video.id : '')){ // solo al cambiar de ejercicio, para no reiniciarlo cada segundo
+    videoEl.dataset.vid = video ? video.id : '';
+    videoEl.innerHTML = video ? `<div class="ex-video${video.vertical ? ' vertical' : ''}">${videoIframe(video, true)}</div>` : '';
+  }
+  videoEl.classList.toggle('hidden', !video);
+  if(item && !video){
     if(gifEl.dataset.src !== item.gif_url){ gifEl.src = item.gif_url; gifEl.dataset.src = item.gif_url; }
     gifEl.classList.remove('hidden');
   } else {
@@ -2508,6 +2601,10 @@ function updateGuidedUI(){
   document.getElementById('mobPlayerNext').textContent = next ? `Después: ${next.name}${next.chip && next.chip !== show.chip ? ' · ' + next.chip.toLowerCase() : ''}` : 'Último ejercicio';
   document.getElementById('mobPlayPause').textContent = g.running ? '⏸' : '▶';
 }
+function stopGuidedVideo(){
+  const el = document.getElementById('mobPlayerVideo');
+  el.innerHTML = ''; el.dataset.vid = '';
+}
 function releaseGuidedWakeLock(){
   try{ if(guidedWakeLock) guidedWakeLock.release(); }catch(e){}
   guidedWakeLock = null;
@@ -2518,11 +2615,13 @@ function closeMobilityPlayer(){
   }
   clearInterval(guidedInterval);
   guided = null;
+  stopGuidedVideo();
   releaseGuidedWakeLock();
   document.getElementById('mobPlayerOverlay').classList.remove('show');
 }
 async function finishGuided(){
   clearInterval(guidedInterval);
+  stopGuidedVideo();
   releaseGuidedWakeLock();
   playSessionDoneSound();
   const g = guided;
@@ -2631,7 +2730,7 @@ function isCircuitSession(s){ return s.day_type === 'circuit' || (s.notes || '')
 let MY_CIRCUITS = null;          // circuitos del usuario; null = tabla no disponible
 let circuitsTableMissing = false;
 function findCircuit(id){
-  return CIRCUIT_PRESETS.find(c => c.id === id) || (MY_CIRCUITS || []).find(c => c.id === id);
+  return CIRCUIT_PRESETS.find(c => c.id === id) || (MY_CIRCUITS || []).find(c => c.id === id) || teamCircuits().find(c => c.id === id);
 }
 async function loadMyCircuits(){
   const { data, error } = await sb.from('circuits').select('*').eq('user_id', currentUser.id).order('created_at');
@@ -2641,7 +2740,7 @@ async function loadMyCircuits(){
 }
 function circuitCard(c){
   return `<div class="mob-card" style="border-left-color:${c.own ? 'var(--accent3)' : '#f97316'};" onclick="openCircuit('${c.id}')">
-    <div class="mob-icon">${c.icon}</div>
+    <div class="mob-icon">${escHtml(c.icon)}</div>
     <div style="flex:1;min-width:0;">
       <div class="mob-name">${escHtml(c.name)}</div>
       <div class="mob-desc">${escHtml(c.exercises.map(e => circuitExercise(e).name).join(' · '))}</div>
@@ -2652,7 +2751,10 @@ function circuitCard(c){
 }
 async function renderCircuits(){
   document.getElementById('circuitPresetList').innerHTML = CIRCUIT_PRESETS.map(circuitCard).join('');
-  await loadMyCircuits();
+  await Promise.all([loadMyCircuits(), loadTeam()]);
+  const team = teamCircuits().filter(c => TEAM_ROUTINES.find(r => r.id === c.id).published);
+  document.getElementById('teamCircuitList').innerHTML = !team.length ? '' :
+    `<div style="font-size:.72rem;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-bottom:8px;">Del equipo</div>${team.map(circuitCard).join('')}<div style="height:8px;"></div>`;
   const mine = document.getElementById('myCircuitList');
   if(circuitsTableMissing){
     mine.innerHTML = `<div class="day-card" style="padding:14px;font-size:.8rem;color:var(--muted);">Crear circuitos propios todavía no está activado en la base de datos.</div>`;
@@ -2727,7 +2829,7 @@ const CB_SETTINGS = [
 ];
 function renderCircuitBuilder(){
   const d = circuitDraft;
-  document.getElementById('cbTitle').textContent = d.id ? '✎ Editar circuito' : '＋ Nuevo circuito';
+  document.getElementById('cbTitle').textContent = d.id ? '✎ Editar circuito' : (d.team ? '＋ Nuevo circuito del equipo' : '＋ Nuevo circuito');
   document.getElementById('cbName').value = d.name;
   document.getElementById('cbIcon').value = d.icon;
   document.getElementById('cbSettings').innerHTML = CB_SETTINGS.map(([k, label, unit]) => `
@@ -2793,6 +2895,16 @@ async function saveCircuit(){
   if(d.exercises.length < 2){ showToast('⚠️ Agrega al menos 2 ejercicios', true); return; }
   const row = { name: d.name.trim(), icon: d.icon,
     config: { work:d.work, rest:d.rest, rounds:d.rounds, roundRest:d.roundRest, exercises:d.exercises } };
+  if(d.team){
+    const { error } = d.id
+      ? await sb.from('team_routines').update(row).eq('id', d.id)
+      : await sb.from('team_routines').insert({ ...row, kind:'circuit' });
+    if(error){ showSaveError(error); return; }
+    closeCircuitBuilder();
+    showToast(d.published ? '✅ Cambios guardados' : '✅ Borrador guardado — falta publicarlo');
+    await refreshAdmin();
+    return;
+  }
   const { error } = d.id
     ? await sb.from('circuits').update(row).eq('id', d.id)
     : await sb.from('circuits').insert({ ...row, user_id: currentUser.id });
@@ -2805,11 +2917,11 @@ async function deleteCircuit(){
   const d = circuitDraft;
   if(!d || !d.id) return;
   if(!confirm(`¿Eliminar el circuito "${d.name}"?`)) return;
-  const { error } = await sb.from('circuits').delete().eq('id', d.id);
+  const { error } = await sb.from(d.team ? 'team_routines' : 'circuits').delete().eq('id', d.id);
   if(error){ showSaveError(error); return; }
   closeCircuitBuilder();
   showToast('🗑 Circuito eliminado');
-  await renderCircuits();
+  if(d.team) await refreshAdmin(); else await renderCircuits();
 }
 
 // ═══════════════════════════════════════════
@@ -3000,6 +3112,425 @@ async function shareSessionSummary(){
 }
 
 // ═══════════════════════════════════════════
+// EQUIPO: administradores, rutinas para todos y videos
+// ═══════════════════════════════════════════
+// Los permisos los controla la base (RLS); IS_ADMIN solo decide qué botones se muestran.
+let IS_ADMIN = false;
+let TEAM_ROUTINES = [];   // filas de team_routines (los administradores también reciben los borradores)
+let EX_VIDEOS = [];       // filas de exercise_videos
+let VIDEO_BY_KEY = {};    // 'db:0662' | 'n:flexiones' -> fila
+
+async function loadTeam(){
+  const [adm, tr, vids] = await Promise.all([
+    sb.from('admins').select('user_id').eq('user_id', currentUser.id),
+    sb.from('team_routines').select('*').order('created_at'),
+    sb.from('exercise_videos').select('*').order('created_at'),
+  ]);
+  [adm, tr, vids].forEach(r => { if(r.error) console.warn('Equipo:', r.error.message); });
+  if(!adm.error) IS_ADMIN = !!(adm.data || []).length;
+  if(!tr.error) TEAM_ROUTINES = tr.data || [];
+  if(!vids.error) setExVideos(vids.data || []);
+  document.getElementById('adminBtn').classList.toggle('hidden', !IS_ADMIN);
+}
+function setExVideos(rows){
+  EX_VIDEOS = rows;
+  VIDEO_BY_KEY = {};
+  rows.forEach(v => (v.keys || []).forEach(k => { VIDEO_BY_KEY[k] = v; }));
+}
+
+// ── VIDEOS ──
+function nameKey(name){ return 'n:' + normText(name).replace(/\s+/g, ' ').trim(); }
+// ex: ejercicio de un día ({name, name_en}) o de un circuito ({name, dbId})
+function videoFor(ex){
+  if(!ex) return null;
+  return (ex.dbId && VIDEO_BY_KEY['db:' + ex.dbId]) || VIDEO_BY_KEY[nameKey(ex.name_en || ex.name)] || null;
+}
+// acepta links de youtube.com, youtu.be, Shorts o el código solo
+function parseYouTube(text){
+  const t = String(text || '').trim();
+  if(/^[A-Za-z0-9_-]{11}$/.test(t)) return { id:t, vertical:false };
+  let u;
+  try{ u = new URL(/^https?:\/\//i.test(t) ? t : 'https://' + t); }catch(e){ return null; }
+  const host = u.hostname.replace(/^(www|m|music)\./, '');
+  const parts = u.pathname.split('/').filter(Boolean);
+  let id = null;
+  if(host === 'youtu.be') id = parts[0];
+  else if(host === 'youtube.com' || host === 'youtube-nocookie.com')
+    id = ['shorts','embed','live'].includes(parts[0]) ? parts[1] : u.searchParams.get('v');
+  return /^[A-Za-z0-9_-]{11}$/.test(id || '') ? { id, vertical: parts[0] === 'shorts' } : null;
+}
+function videoIframe(v, auto){
+  const params = 'playsinline=1&rel=0&autoplay=1' + (auto ? `&mute=1&controls=0&loop=1&playlist=${v.youtube_id}` : '');
+  return `<iframe src="https://www.youtube-nocookie.com/embed/${v.youtube_id}?${params}" title="Video del ejercicio" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+}
+// miniatura liviana: el reproductor de YouTube recién se carga al tocarla
+function videoBox(v){
+  return `<div class="ex-video${v.vertical ? ' vertical' : ''}" onclick="playVideoBox(this,'${v.id}')">
+    <img src="https://i.ytimg.com/vi/${v.youtube_id}/hqdefault.jpg" loading="lazy" alt="">
+    <span class="ex-video-play">▶</span></div>`;
+}
+function playVideoBox(el, videoId){
+  const v = EX_VIDEOS.find(x => x.id === videoId);
+  if(v){ el.onclick = null; el.innerHTML = videoIframe(v); }
+}
+// video del equipo si existe; si no, el GIF de la biblioteca
+function exMedia(ex){
+  const v = videoFor(ex);
+  if(v) return videoBox(v);
+  return ex.gif ? `<img class="ex-gif" src="${escHtml(ex.gif)}" loading="lazy" onerror="this.style.display='none'">` : '';
+}
+
+// ── RUTINAS DEL EQUIPO (lo que ven todos) ──
+function planDays(r){ return (r.config && r.config.days) || []; }
+function planMeta(r){
+  const days = planDays(r);
+  const mins = days.map(estimateDayMinutes).filter(Boolean);
+  const lo = Math.min(...mins), hi = Math.max(...mins);
+  return `${days.length} día${days.length===1?'':'s'}${mins.length ? ` · ⏱ ~${lo === hi ? lo : lo + '–' + hi} min` : ''}`;
+}
+function renderTeamPlans(){
+  const plans = TEAM_ROUTINES.filter(r => r.kind === 'plan' && r.published);
+  document.getElementById('teamPlansBox').innerHTML = !plans.length ? '' :
+    `<div style="font-size:.72rem;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin:20px 0 8px;">Rutinas del equipo</div>` +
+    plans.map(r => `<div class="mob-card" onclick="openTeamPlan('${r.id}')">
+      <div class="mob-icon">${escHtml(r.icon || '🏋️')}</div>
+      <div style="flex:1;min-width:0;">
+        <div class="mob-name">${escHtml(r.name)}</div>
+        ${r.description ? `<div class="mob-desc">${escHtml(r.description)}</div>` : ''}
+        <div class="mob-meta">${planMeta(r)}</div>
+      </div>
+      <div style="color:var(--muted);font-size:1.2rem;">›</div>
+    </div>`).join('');
+}
+let teamPlanId = null, teamPlanBusy = false;
+function openTeamPlan(id){
+  const r = TEAM_ROUTINES.find(x => x.id === id);
+  if(!r) return;
+  teamPlanId = id;
+  document.getElementById('teamPlanTitle').textContent = `${r.icon || '🏋️'} ${r.name}`;
+  document.getElementById('teamPlanBody').innerHTML =
+    `<div style="font-size:.78rem;color:var(--muted);line-height:1.45;margin-bottom:8px;">${r.description ? escHtml(r.description) + '<br>' : ''}${planMeta(r)}</div>` +
+    planDays(r).map(d => `
+      <div style="font-weight:700;font-size:.9rem;margin-top:14px;">${DAY_TYPE_ICON[d.day_type] || '✨'} ${escHtml(d.name)}
+        <span style="font-weight:400;font-size:.7rem;color:var(--muted);">${durationLabel(d)}${weekdaysLabel(d.weekdays)}</span></div>
+      ${(d.exercises || []).map(ex => `<div class="mob-pose-row">
+        <div style="flex:1;min-width:0;font-size:.82rem;">${escHtml(ex.name)}${videoFor(ex) ? ' <span title="Tiene video">🎬</span>' : ''}</div>
+        <div class="ex-meta">${escHtml(ex.series)} × ${escHtml(ex.reps)}</div>
+      </div>`).join('')}`).join('');
+  document.getElementById('teamPlanOverlay').classList.add('show');
+}
+function closeTeamPlan(){ document.getElementById('teamPlanOverlay').classList.remove('show'); }
+// copia la rutina a los días del usuario: después cada uno ajusta la suya sin tocar la original
+async function useTeamPlan(){
+  const r = TEAM_ROUTINES.find(x => x.id === teamPlanId);
+  if(!r || teamPlanBusy) return;
+  const days = planDays(r);
+  if(!confirm(`Se van a agregar ${days.length} día${days.length===1?'':'s'} a tu rutina (no borra lo que ya tienes). ¿Continuar?`)) return;
+  teamPlanBusy = true;
+  const created = [];
+  try{
+    let sort_order = DAYS.length ? Math.max(...DAYS.map(d => d.sort_order)) + 1 : 0;
+    for(const d of days){
+      const { data: newDay, error } = await sb.from('days').insert({ user_id: currentUser.id, name: d.name, day_type: d.day_type || 'gym',
+        weekdays: d.weekdays || [], sort_order: sort_order++ }).select().single();
+      if(error) throw error;
+      created.push(newDay.id);
+      const rows = (d.exercises || []).map((ex, i) => ({ ...cleanTeamExercise(ex), day_id: newDay.id, user_id: currentUser.id, sort_order: i }));
+      if(rows.length){
+        const { error: exErr } = await sb.from('exercises').insert(rows);
+        if(exErr) throw exErr;
+      }
+    }
+  }catch(err){
+    // no dejar una rutina a medias
+    if(created.length) await sb.from('days').delete().in('id', created);
+    teamPlanBusy = false;
+    showSaveError(err);
+    await loadDays();
+    return;
+  }
+  teamPlanBusy = false;
+  closeTeamPlan();
+  await loadDays();
+  showToast('✅ Rutina agregada a tus días');
+}
+function cleanTeamExercise(ex){
+  return { name: ex.name, name_en: ex.name_en || null, series: ex.series || 3, reps: ex.reps || '10', rest_sec: ex.rest_sec || 0,
+    category: ex.category || 'strength', tempo: ex.tempo || 'Controlado', cues: ex.cues || [], img: ex.img || null, gif: ex.gif || null };
+}
+
+// ── PANEL DE ADMINISTRADOR ──
+async function openAdmin(){
+  await loadTeam();
+  if(!IS_ADMIN){ showToast('⚠️ Tu cuenta no es administradora', true); return; }
+  switchTab('admin');
+}
+function renderAdmin(){
+  if(!IS_ADMIN) return;
+  const head = t => `<div style="font-size:.72rem;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin:18px 0 8px;">${t}</div>`;
+  const card = r => {
+    const c = r.kind === 'circuit' ? teamCircuit(r) : null;
+    return `<div class="day-card" style="padding:12px 14px;margin-bottom:10px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span style="font-size:1.3rem;">${escHtml(r.icon || (c ? '⚡' : '🏋️'))}</span>
+        <div style="flex:1;min-width:0;">
+          <div style="font-weight:700;font-size:.9rem;">${escHtml(r.name)}</div>
+          <div class="ex-meta">${c ? `~${circuitMinutes(c)} min · ${c.rounds} rondas` : planMeta(r)}</div>
+        </div>
+        <span style="font-size:.68rem;font-weight:700;color:${r.published ? 'var(--green)' : 'var(--yellow)'};">${r.published ? '● Publicada' : '○ Borrador'}</span>
+      </div>
+      <div class="ex-row-btns">
+        <button class="ex-btn-sm" onclick="${c ? 'openTeamCircuitBuilder' : 'openTeamEditor'}('${r.id}')">✎ Editar</button>
+        <button class="ex-btn-sm timer" onclick="toggleTeamPublished('${r.id}')">${r.published ? '🙈 Ocultar' : '📢 Publicar'}</button>
+      </div>
+    </div>`;
+  };
+  const list = kind => TEAM_ROUTINES.filter(r => r.kind === kind).map(card).join('');
+  document.getElementById('adminBody').innerHTML = `
+    <div style="font-size:.78rem;color:var(--muted);line-height:1.45;">Lo que publiques aquí lo ven todas las personas con cuenta. Los borradores solo los ven los administradores.</div>
+    ${head('Rutinas')}${list('plan')}
+    <button class="add-btn" onclick="openTeamEditor()">＋ Nueva rutina</button>
+    ${head('Circuitos')}${list('circuit')}
+    <button class="add-btn" onclick="openTeamCircuitBuilder()">＋ Nuevo circuito</button>
+    ${head('Videos por ejercicio')}
+    ${EX_VIDEOS.map(v => `<div class="exdb-card" onclick="openVideoSheet({videoId:'${v.id}'})">
+      <img class="exdb-thumb" src="https://i.ytimg.com/vi/${v.youtube_id}/default.jpg" loading="lazy" alt="">
+      <div class="exdb-name" style="flex:1;">${escHtml(v.title)}</div><span style="color:var(--muted);">✎</span>
+    </div>`).join('')}
+    <button class="add-btn" onclick="openVideoSheet()">＋ Agregar video</button>`;
+}
+async function refreshAdmin(){ await loadTeam(); renderAdmin(); }
+async function toggleTeamPublished(id){
+  const r = TEAM_ROUTINES.find(x => x.id === id);
+  if(!r) return;
+  if(r.published && !confirm(`¿Ocultar "${r.name}"? Quienes ya la copiaron la conservan.`)) return;
+  const { error } = await sb.from('team_routines').update({ published: !r.published }).eq('id', id);
+  if(error){ showSaveError(error); return; }
+  showToast(r.published ? '🙈 Oculta' : '📢 Publicada para todos');
+  await refreshAdmin();
+}
+
+// ── EDITOR DE RUTINAS DEL EQUIPO ──
+let teamDraft = null; // { id|null, name, icon, description, days:[{name, day_type, weekdays, exercises}] }
+let teamDraftSaved = '';
+function openTeamEditor(id){
+  const r = id ? TEAM_ROUTINES.find(x => x.id === id) : null;
+  teamDraft = r
+    ? { id: r.id, published: r.published, name: r.name, icon: r.icon || '', description: r.description || '', days: JSON.parse(JSON.stringify(planDays(r))) }
+    : { id:null, published:false, name:'', icon:'🏋️', description:'', days:[] };
+  teamDraftSaved = JSON.stringify(teamDraft);
+  document.getElementById('teTitle').textContent = r ? '✎ Editar rutina' : '＋ Nueva rutina';
+  document.getElementById('teName').value = teamDraft.name;
+  document.getElementById('teIcon').value = teamDraft.icon;
+  document.getElementById('teDesc').value = teamDraft.description;
+  document.getElementById('teDelete').classList.toggle('hidden', !r);
+  document.getElementById('teSave').textContent = teamDraft.published ? 'Guardar cambios (ya publicada)' : 'Guardar borrador';
+  renderTeamEditor();
+  document.getElementById('teamEditorOverlay').classList.add('show');
+}
+function closeTeamEditor(force){
+  if(!force && teamDraft && JSON.stringify(teamDraft) !== teamDraftSaved && !confirm('Tienes cambios sin guardar. ¿Salir igual?')) return;
+  document.getElementById('teamEditorOverlay').classList.remove('show');
+  teamDraft = null;
+}
+function renderTeamEditor(){
+  const cats = { strength:'💪', warmup:'🔥', stretch:'🧘' };
+  document.getElementById('teDays').innerHTML = teamDraft.days.map((d, di) => `
+    <div class="day-card" style="padding:12px;background:var(--surface);">
+      <div style="display:flex;gap:6px;align-items:center;">
+        <input type="text" value="${escHtml(d.name)}" placeholder="Nombre del día" oninput="teamDraft.days[${di}].name=this.value" style="flex:1;min-width:0;margin:0;background:var(--card);">
+        <button class="icon-btn" aria-label="Quitar día" onclick="removeTeamDay(${di})">🗑</button>
+      </div>
+      <div class="type-pick" style="margin:8px 0;flex-wrap:nowrap;gap:4px;">${WEEKDAY_DEFS.map(w =>
+        `<button style="min-width:0;" class="${(d.weekdays || []).includes(w.val) ? 'active' : ''}" onclick="toggleTeamWeekday(${di},${w.val})">${w.label}</button>`).join('')}</div>
+      ${d.exercises.map((ex, i) => `
+        <div style="border-top:1px solid var(--border);padding:9px 0;">
+          <div style="display:flex;align-items:center;gap:5px;">
+            <div style="flex:1;min-width:0;font-size:.82rem;font-weight:600;">${cats[ex.category] || '💪'} ${escHtml(ex.name)}</div>
+            <button class="icon-btn" aria-label="Video" style="${videoFor(ex) ? 'border-color:var(--accent);' : 'opacity:.55;'}" onclick="openVideoSheet({ex:teamDraft.days[${di}].exercises[${i}]})">🎬</button>
+            <button class="icon-btn" aria-label="Subir" ${i === 0 ? 'disabled' : ''} onclick="moveTeamExercise(${di},${i},-1)">▲</button>
+            <button class="icon-btn" aria-label="Bajar" ${i === d.exercises.length - 1 ? 'disabled' : ''} onclick="moveTeamExercise(${di},${i},1)">▼</button>
+            <button class="icon-btn" aria-label="Quitar" onclick="removeTeamExercise(${di},${i})">✕</button>
+          </div>
+          <div class="te-fields">
+            <label>Series<input type="number" inputmode="numeric" min="1" max="12" value="${escHtml(ex.series)}" onchange="setTeamExField(${di},${i},'series',this)"></label>
+            <label>Reps<input type="text" value="${escHtml(ex.reps)}" onchange="setTeamExField(${di},${i},'reps',this)"></label>
+            <label>Descanso (s)<input type="number" inputmode="numeric" min="0" max="600" value="${escHtml(ex.rest_sec)}" onchange="setTeamExField(${di},${i},'rest_sec',this)"></label>
+          </div>
+        </div>`).join('')}
+      <button class="add-btn" onclick="openAddEx('team:${di}')">＋ Agregar ejercicio</button>
+    </div>`).join('');
+  document.getElementById('teImport').innerHTML = '<option value="">📋 Copiar uno de mis días…</option>' +
+    DAYS.map(d => `<option value="${d.id}">${escHtml(d.name)}</option>`).join('');
+  document.getElementById('teImport').classList.toggle('hidden', !DAYS.length);
+}
+function addTeamDay(){
+  teamDraft.days.push({ name:`Día ${teamDraft.days.length + 1}`, day_type:'gym', weekdays:[], exercises:[] });
+  renderTeamEditor();
+}
+function importTeamDay(dayId){
+  const d = DAYS.find(x => x.id === dayId);
+  if(!d) return;
+  teamDraft.days.push({ name:d.name, day_type:d.day_type, weekdays:[...(d.weekdays || [])], exercises:d.exercises.map(cleanTeamExercise) });
+  renderTeamEditor();
+}
+function removeTeamDay(di){
+  if(teamDraft.days[di].exercises.length && !confirm(`¿Quitar "${teamDraft.days[di].name}" de la rutina?`)) return;
+  teamDraft.days.splice(di, 1);
+  renderTeamEditor();
+}
+function toggleTeamWeekday(di, val){
+  const d = teamDraft.days[di], cur = d.weekdays || [];
+  d.weekdays = cur.includes(val) ? cur.filter(v => v !== val) : [...cur, val];
+  renderTeamEditor();
+}
+function setTeamExField(di, i, field, input){
+  const ex = teamDraft.days[di].exercises[i];
+  if(field === 'reps') ex.reps = input.value.trim() || '10';
+  else {
+    const [min, max, def] = field === 'series' ? [1, 12, 3] : [0, 600, 60];
+    const n = parseInt(input.value, 10);
+    ex[field] = Number.isNaN(n) ? def : Math.max(min, Math.min(max, n));
+  }
+  input.value = ex[field];
+}
+function moveTeamExercise(di, i, dir){
+  const list = teamDraft.days[di].exercises, j = i + dir;
+  if(j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  renderTeamEditor();
+}
+function removeTeamExercise(di, i){ teamDraft.days[di].exercises.splice(i, 1); renderTeamEditor(); }
+async function saveTeamRoutine(){
+  const d = teamDraft;
+  if(!d.name.trim()){ showToast('⚠️ Ponle un nombre a la rutina', true); return; }
+  if(!d.days.length || d.days.some(x => !x.exercises.length)){ showToast('⚠️ Cada día necesita al menos un ejercicio', true); return; }
+  if(d.days.some(x => !x.name.trim())){ showToast('⚠️ Ponle nombre a cada día', true); return; }
+  const row = { kind:'plan', name:d.name.trim(), icon:d.icon.trim() || '🏋️', description:d.description.trim(), config:{ days:d.days } };
+  const { error } = d.id
+    ? await sb.from('team_routines').update(row).eq('id', d.id)
+    : await sb.from('team_routines').insert(row);
+  if(error){ showSaveError(error); return; }
+  closeTeamEditor(true);
+  showToast(d.published ? '✅ Cambios guardados' : '✅ Borrador guardado — falta publicarlo');
+  await refreshAdmin();
+}
+async function deleteTeamRoutine(){
+  if(!teamDraft || !teamDraft.id || !confirm(`¿Eliminar "${teamDraft.name}"? Quienes ya la copiaron la conservan.`)) return;
+  const { error } = await sb.from('team_routines').delete().eq('id', teamDraft.id);
+  if(error){ showSaveError(error); return; }
+  closeTeamEditor(true);
+  showToast('🗑 Rutina eliminada');
+  await refreshAdmin();
+}
+
+// ── CIRCUITOS DEL EQUIPO (usan el mismo creador que los propios) ──
+function teamCircuit(r){ return { id:r.id, team:true, icon:r.icon || '⚡', name:r.name, desc:'', ...(r.config || {}) }; }
+function teamCircuits(){ return TEAM_ROUTINES.filter(r => r.kind === 'circuit').map(teamCircuit); }
+function openTeamCircuitBuilder(id){
+  openCircuitBuilder(id);
+  const r = id ? TEAM_ROUTINES.find(x => x.id === id) : null;
+  Object.assign(circuitDraft, { team:true, id: r ? r.id : null, published: !!(r && r.published) });
+  if(r) circuitDraft.name = r.name;
+  renderCircuitBuilder();
+}
+
+// ── ASIGNAR UN VIDEO ──
+let videoDraft = null; // { row|null, title, keys }
+let videoCandidates = [];
+// todas las claves con que se puede reconocer un ejercicio (así un video sirve en rutinas y circuitos)
+function videoKeys(ex, dbItem){
+  const item = dbItem || (ex.dbId && EXDB.find(e => e.id === ex.dbId)) || (ex.name_en && EXDB.find(e => normText(e.name) === normText(ex.name_en)));
+  const keys = [nameKey(ex.name_en || ex.name), nameKey(ex.name)];
+  if(item) keys.push('db:' + item.id, nameKey(item.name));
+  return [...new Set(keys)];
+}
+async function openVideoSheet(opts){
+  opts = opts || {};
+  await loadExDb();
+  const row = opts.videoId ? EX_VIDEOS.find(v => v.id === opts.videoId) : null;
+  document.getElementById('videoSearch').value = '';
+  if(row) pickVideoTarget({ row, title: row.title, keys: row.keys });
+  else if(opts.ex) pickVideoTarget({ row: videoFor(opts.ex), title: opts.ex.name, keys: videoKeys(opts.ex) });
+  else { videoDraft = null; showVideoStep(); renderVideoCandidates(); }
+  document.getElementById('videoOverlay').classList.add('show');
+}
+function closeVideoSheet(){
+  document.getElementById('videoOverlay').classList.remove('show');
+  document.getElementById('videoPreview').innerHTML = '';
+  videoDraft = null;
+}
+function showVideoStep(){
+  document.getElementById('videoStepPick').classList.toggle('hidden', !!videoDraft);
+  document.getElementById('videoStepLink').classList.toggle('hidden', !videoDraft);
+}
+function renderVideoCandidates(){
+  const words = normText(document.getElementById('videoSearch').value).split(/\s+/).filter(Boolean);
+  const seen = new Set(), own = [];
+  const add = (ex, from) => {
+    const k = nameKey(ex.name_en || ex.name);
+    if(seen.has(k) || !words.every(w => normText(ex.name).includes(w))) return;
+    seen.add(k);
+    own.push({ ex, from });
+  };
+  TEAM_ROUTINES.filter(r => r.kind === 'plan').forEach(r => planDays(r).forEach(d => d.exercises.forEach(ex => add(ex, 'Rutina del equipo'))));
+  DAYS.forEach(d => d.exercises.forEach(ex => add(ex, 'Mi rutina')));
+  Object.values(CIRCUIT_EXERCISES).forEach(ex => add(ex, 'Circuitos'));
+  Object.values(MOB_POSES).forEach(p => add({ name:p.name }, 'Movilidad'));
+  const db = words.length ? EXDB.filter(e => !seen.has(nameKey(e.name)) && words.every(w => exDbWordMatches(e, w))).slice(0, 30) : [];
+  videoCandidates = [...own.slice(0, 40), ...db.map(item => ({ ex:{ name:item.name_es, name_en:item.name, dbId:item.id }, item, from:'Biblioteca' }))];
+  document.getElementById('videoCandidates').innerHTML = videoCandidates.map((c, i) => `
+    <div class="exdb-card" onclick="pickVideoCandidate(${i})">
+      <div style="flex:1;min-width:0;"><div class="exdb-name">${escHtml(c.ex.name)}</div>
+        <div class="exdb-meta">${c.from}${c.item ? ` · ${escHtml(c.item.name)}` : ''}</div></div>
+      ${videoFor(c.ex) ? '<span title="Ya tiene video">🎬</span>' : ''}
+    </div>`).join('') || '<div class="empty-state">Sin resultados — prueba con otra palabra</div>';
+}
+function pickVideoCandidate(i){
+  const c = videoCandidates[i];
+  pickVideoTarget({ row: videoFor(c.ex), title: c.ex.name, keys: videoKeys(c.ex, c.item) });
+}
+function pickVideoTarget(d){
+  // si ya había video, se conservan también los ejercicios con que calzaba
+  videoDraft = { ...d, keys: [...new Set([...(d.row ? d.row.keys : []), ...d.keys])] };
+  document.getElementById('videoExName').textContent = d.title;
+  document.getElementById('videoLink').value = d.row ? `https://${d.row.vertical ? 'youtube.com/shorts/' : 'youtu.be/'}${d.row.youtube_id}` : '';
+  document.getElementById('videoDelete').classList.toggle('hidden', !d.row);
+  showVideoStep();
+  previewVideoLink();
+}
+function previewVideoLink(){
+  const text = document.getElementById('videoLink').value;
+  const yt = parseYouTube(text);
+  document.getElementById('videoLinkError').classList.toggle('hidden', !text.trim() || !!yt);
+  document.getElementById('videoPreview').innerHTML = yt
+    ? `<div class="ex-video${yt.vertical ? ' vertical' : ''}">${videoIframe({ youtube_id: yt.id }, true)}</div>` : '';
+}
+async function afterVideoChange(msg){
+  closeVideoSheet();
+  showToast(msg);
+  await refreshAdmin();
+  renderDays();
+  if(teamDraft) renderTeamEditor();
+}
+async function saveVideo(){
+  const yt = parseYouTube(document.getElementById('videoLink').value);
+  if(!yt || !videoDraft){ showToast('⚠️ Pega un link de YouTube válido', true); return; }
+  const fields = { title: videoDraft.title, keys: videoDraft.keys, youtube_id: yt.id, vertical: yt.vertical };
+  const { error } = videoDraft.row
+    ? await sb.from('exercise_videos').update(fields).eq('id', videoDraft.row.id)
+    : await sb.from('exercise_videos').insert(fields);
+  if(error){ showSaveError(error); return; }
+  await afterVideoChange('🎬 Video guardado');
+}
+async function deleteVideo(){
+  if(!videoDraft || !videoDraft.row || !confirm(`¿Quitar el video de "${videoDraft.title}"? Vuelve a verse el GIF.`)) return;
+  const { error } = await sb.from('exercise_videos').delete().eq('id', videoDraft.row.id);
+  if(error){ showSaveError(error); return; }
+  await afterVideoChange('🗑 Video quitado');
+}
+
+// ═══════════════════════════════════════════
 // TOAST
 // ═══════════════════════════════════════════
 let toastTimeout = null;
@@ -3099,8 +3630,8 @@ function showCalDay(dateStr){
     const extraNotes = d ? s.notes : (s.notes && s.notes.includes(' — ') ? s.notes.split(' — ').slice(1).join(' — ') : '');
     html += `<div style="background:var(--card);border:1px solid var(--green);border-radius:10px;padding:10px 12px;margin-bottom:6px;display:flex;align-items:center;gap:10px;">
       <div style="flex:1;">
-        <div style="font-weight:700;font-size:.85rem;color:var(--green);">✅ ${sessionIcon(s)} ${label}</div>
-        ${extraNotes ? `<div style="font-size:.72rem;color:var(--muted);margin-top:3px;">${extraNotes}</div>` : ''}
+        <div style="font-weight:700;font-size:.85rem;color:var(--green);">✅ ${sessionIcon(s)} ${escHtml(label)}</div>
+        ${extraNotes ? `<div style="font-size:.72rem;color:var(--muted);margin-top:3px;">${escHtml(extraNotes)}</div>` : ''}
       </div>
       <button class="icon-btn" style="flex:none;" onclick="deleteSession('${s.id}','${dateStr}')">🗑</button>
     </div>`;
@@ -3108,7 +3639,7 @@ function showCalDay(dateStr){
   plannedPending.forEach(d => {
     const isPast = dateStr < localDateStr();
     html += `<div style="background:var(--card);border:1px ${isPast?'solid var(--danger)':'dashed var(--border)'};border-radius:10px;padding:10px 12px;margin-bottom:6px;display:flex;align-items:center;gap:10px;">
-      <div style="flex:1;font-weight:700;font-size:.85rem;color:${isPast?'var(--danger)':'var(--muted)'};">${DAY_TYPE_ICON[d.day_type]} ${d.name} <span style="font-weight:400;">— ${isPast?'atrasado':'planificado'}</span></div>
+      <div style="flex:1;font-weight:700;font-size:.85rem;color:${isPast?'var(--danger)':'var(--muted)'};">${DAY_TYPE_ICON[d.day_type]} ${escHtml(d.name)} <span style="font-weight:400;">— ${isPast?'atrasado':'planificado'}</span></div>
       <button class="ex-btn-sm timer" style="flex:none;padding:6px 10px;" onclick="markPlannedDone('${d.id}','${dateStr}')">✅ Marcar hecho</button>
     </div>`;
   });
@@ -3139,7 +3670,7 @@ function openLogPast(){
   const todayStr = localDateStr();
   document.getElementById('logPastDate').value = todayStr;
   document.getElementById('logPastDate').max = todayStr;
-  document.getElementById('logPastDaySelect').innerHTML = DAYS.map(d => `<option value="${d.id}">${DAY_TYPE_ICON[d.day_type]} ${d.name}</option>`).join('');
+  document.getElementById('logPastDaySelect').innerHTML = DAYS.map(d => `<option value="${d.id}">${DAY_TYPE_ICON[d.day_type]} ${escHtml(d.name)}</option>`).join('');
   document.getElementById('logPastCustomLabel').value = '';
   document.getElementById('logPastNotes').value = '';
   pickLogPastMode('day');
@@ -3551,7 +4082,7 @@ async function renderInicio(){
           <div style="display:flex;align-items:center;gap:10px;">
             <span style="font-size:1.3rem;">${DAY_TYPE_ICON[d.day_type]||'✨'}</span>
             <div style="flex:1;">
-              <div style="font-weight:700;font-size:.88rem;">${d.name}</div>
+              <div style="font-weight:700;font-size:.88rem;">${escHtml(d.name)}</div>
               ${d.exercises.length ? `<div style="font-size:.72rem;color:var(--muted);margin-top:2px;">${d.exercises.length} ejercicios · ⏱ ${durationLabel(d)}</div>` : ''}
             </div>
             ${d.doneToday ? '<span style="color:var(--green);font-size:.78rem;">✅ Hecho</span>' : '<span style="color:var(--muted);font-size:.78rem;">Pendiente ›</span>'}
