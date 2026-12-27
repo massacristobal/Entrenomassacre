@@ -6,8 +6,8 @@
 <title>EntrenoMassa</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.4/dist/chart.umd.min.js" integrity="sha384-QNblkbyxBIEDBeWMlGbRmPym07awAt0w3j/IL6gBfgQ85NJYarUUYonyyUpT8zPS" crossorigin="anonymous"></script>
 <style>
   :root{
     --bg:#0a0b0f; --card:#14161c; --surface:#1a1d24; --border:#262a33;
@@ -1989,7 +1989,7 @@ function updateTimerUI(){
   document.getElementById('tReps').textContent = s.ex.reps;
   document.getElementById('tRestSec').textContent = s.restSec + 's';
   const cuesBox = document.getElementById('timerCuesBox');
-  if(cuesBox && s.ex.cues) cuesBox.innerHTML = `<b>Tempo:</b> ${s.ex.tempo||'Controlado'}<ul>${(s.ex.cues||[]).map(c=>`<li>${c}</li>`).join('')}</ul>`;
+  if(cuesBox && s.ex.cues) cuesBox.innerHTML = `<b>Tempo:</b> ${escHtml(s.ex.tempo||'Controlado')}<ul>${(s.ex.cues||[]).map(c=>`<li>${escHtml(c)}</li>`).join('')}</ul>`;
   if(s.phase === 'work'){
     badge.textContent = `SERIE ${s.currentSerie}`; badge.className = 'timer-badge work';
     document.getElementById('timerDigits').textContent = fmt(s.workSec);
