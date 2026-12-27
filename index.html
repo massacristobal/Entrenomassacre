@@ -132,7 +132,9 @@
   #sessionModeOverlay{display:none;position:fixed;top:0;bottom:0;left:0;right:0;margin:0 auto;width:100%;max-width:480px;z-index:997;background:var(--bg);overflow-y:auto;overflow-x:hidden;padding:16px;padding-bottom:110px;}
   #sessionModeOverlay.show{display:block;}
   #timerExName{font-size:1.1rem;font-weight:700;margin-bottom:4px;}
-  .timer-badge{display:inline-block;padding:4px 12px;border-radius:20px;font-size:.7rem;font-weight:700;margin-bottom:18px;}
+  .timer-badge{display:inline-block;padding:4px 12px;border-radius:20px;font-size:.7rem;font-weight:700;margin-bottom:8px;}
+  #timerReps{font-family:'Bebas Neue',sans-serif;font-size:2.6rem;line-height:1.1;min-height:2.9rem;margin-bottom:10px;color:var(--green);overflow-wrap:anywhere;}
+  #timerReps.rest{font-size:1.7rem;line-height:1.2;padding-top:.4rem;color:var(--accent3);}
   .timer-badge.work{background:rgba(61,220,151,.15);color:var(--green);}
   .timer-badge.rest{background:rgba(90,169,255,.15);color:var(--accent3);}
   .ring-wrap{position:relative;width:220px;height:220px;margin-bottom:16px;}
@@ -572,6 +574,7 @@
 <div id="timerOverlay">
   <div id="timerExName">—</div>
   <div class="timer-badge work" id="timerBadge">SERIE 1</div>
+  <div id="timerReps"></div>
   <div class="ring-wrap">
     <svg width="220" height="220" viewBox="0 0 220 220">
       <circle cx="110" cy="110" r="88" fill="none" stroke="var(--surface)" stroke-width="12"/>
@@ -583,7 +586,6 @@
   <div class="t-info-row">
     <div><div class="val" id="tSerie">1</div><div class="lbl">Serie</div></div>
     <div><div class="val" id="tTotal">3</div><div class="lbl">Total</div></div>
-    <div><div class="val" id="tReps">—</div><div class="lbl">Reps</div></div>
   </div>
   <div class="rest-adjuster">
     <span style="font-size:.68rem;color:var(--muted);text-transform:uppercase;">Descanso</span>
@@ -986,10 +988,21 @@ function estimateSetSec(repsText){
 }
 // ── REPS DISTINTAS POR SERIE ── se guardan en el mismo campo: "12 / 10 / 8" (con espacios, para no chocar con "8/lado")
 const REPS_SEP = ' / ';
-function repsVary(ex){ return String(ex.reps ?? '').includes(REPS_SEP); }
+// valores escritos en el campo; también entiende "12/10/8", "12-10-8" o "12,10,8" ("15-20" es un rango, no dos series)
+function repsValues(ex){
+  const t = String(ex.reps ?? '').trim();
+  if(t.includes(REPS_SEP)) return t.split(REPS_SEP).map(v => v.trim());
+  if(/^\d+(\s*[\/,-]\s*\d+)+$/.test(t)){
+    const vals = t.split(/\s*[\/,-]\s*/);
+    if(vals.length > 2 || (ex.series === 2 && !t.includes('-'))) return vals;
+  }
+  return [t];
+}
+function repsVary(ex){ return repsValues(ex).length > 1; }
+function repsLabel(v){ return /^\d+(\s*-\s*\d+)?$/.test(v) ? `${v} reps` : v; } // "30 seg" y "8/lado" ya se entienden solos
 // una entrada por serie; si hay más series que valores, se repite el último
 function repsList(ex){
-  const vals = String(ex.reps ?? '').split(REPS_SEP).map(v => v.trim());
+  const vals = repsValues(ex);
   return Array.from({ length: Math.max(1, ex.series || 1) }, (_, i) => vals[Math.min(i, vals.length - 1)]);
 }
 function repsFor(ex, serie){ return repsList(ex)[serie - 1] ?? ''; }
@@ -1989,6 +2002,7 @@ function tickTimer(){
         clearInterval(timerInterval);
         document.getElementById('timerDigits').textContent = '✓';
         document.getElementById('timerBadge').textContent = '¡COMPLETADO!';
+        document.getElementById('timerReps').textContent = '';
         playSessionDoneSound();
         return;
       }
@@ -2007,7 +2021,11 @@ function updateTimerUI(){
   document.getElementById('timerExName').textContent = s.ex.name;
   document.getElementById('tSerie').textContent = s.currentSerie;
   document.getElementById('tTotal').textContent = s.totalSeries;
-  document.getElementById('tReps').textContent = repsFor(s.ex, Math.min(s.currentSerie, s.totalSeries));
+  const repsEl = document.getElementById('timerReps');
+  const nextSerie = s.currentSerie + 1;
+  repsEl.className = s.phase;
+  repsEl.textContent = s.phase === 'work' ? repsLabel(repsFor(s.ex, s.currentSerie))
+    : nextSerie <= s.totalSeries ? `Sigue serie ${nextSerie}: ${repsLabel(repsFor(s.ex, nextSerie))}` : 'Era la última serie 💪';
   document.getElementById('tRestSec').textContent = s.restSec + 's';
   const cuesBox = document.getElementById('timerCuesBox');
   if(cuesBox && s.ex.cues) cuesBox.innerHTML = `<b>Tempo:</b> ${escHtml(s.ex.tempo||'Controlado')}<ul>${(s.ex.cues||[]).map(c=>`<li>${escHtml(c)}</li>`).join('')}</ul>`;
@@ -3525,7 +3543,7 @@ function setTeamExField(di, i, field, input){
   const ex = teamDraft.days[di].exercises[i];
   if(field === 'reps'){
     ex.reps = input.value.trim() || '10';
-    if(repsVary(ex)) ex.series = Math.min(12, Math.max(ex.series, ex.reps.split(REPS_SEP).length)); // escribió "12 / 10 / 8" a mano
+    if(repsVary(ex)) ex.series = Math.min(12, Math.max(ex.series, repsValues(ex).length)); // escribió "12 / 10 / 8" a mano
   } else {
     const [min, max, def] = field === 'series' ? [1, 12, 3] : [0, 600, 60];
     const n = parseInt(input.value, 10);
