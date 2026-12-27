@@ -188,6 +188,11 @@
   .te-fields{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px;}
   .te-fields label{font-size:.64rem;color:var(--muted);min-width:0;}
   .te-fields input{margin:2px 0 0;padding:7px 6px;font-size:.8rem;text-align:center;background:var(--card);min-width:0;}
+  .te-reps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;}
+  .te-reps label{font-size:.62rem;color:var(--muted);min-width:0;}
+  .te-reps input{width:100%;margin:3px 0 0;padding:8px 6px;text-align:center;background:var(--card);}
+  .te-reps-toggle{background:none;border:none;color:var(--accent);font:inherit;font-size:.74rem;padding:9px 0 3px;cursor:pointer;}
+  .set-num small{display:block;font-family:'DM Sans',sans-serif;font-size:.6rem;font-weight:700;color:var(--accent);line-height:1.1;overflow-wrap:anywhere;}
 </style>
 </head>
 <body>
@@ -979,16 +984,32 @@ function estimateSetSec(repsText){
   if(/\bm\b/.test(t)) return 20 * perSide;          // metros (carioca, sprints)
   return Math.min(120, Math.max(20, n * 3 + 10)) * perSide; // ~3 s por repetición + preparar
 }
+// ── REPS DISTINTAS POR SERIE ── se guardan en el mismo campo: "12 / 10 / 8" (con espacios, para no chocar con "8/lado")
+const REPS_SEP = ' / ';
+function repsVary(ex){ return String(ex.reps ?? '').includes(REPS_SEP); }
+// una entrada por serie; si hay más series que valores, se repite el último
+function repsList(ex){
+  const vals = String(ex.reps ?? '').split(REPS_SEP).map(v => v.trim());
+  return Array.from({ length: Math.max(1, ex.series || 1) }, (_, i) => vals[Math.min(i, vals.length - 1)]);
+}
+function repsFor(ex, serie){ return repsList(ex)[serie - 1] ?? ''; }
+function seriesText(ex){ // "3 series × 10" | "3 series: 12 / 10 / 8"
+  const n = ex.series || 1;
+  return repsVary(ex) ? `${n} serie${n === 1 ? '' : 's'}: ${repsList(ex).join(REPS_SEP)}` : `${ex.series} series × ${ex.reps}`;
+}
+function setNumHtml(ex, i){
+  return `<div class="set-num">${i}${repsVary(ex) ? `<small>×${escHtml(repsFor(ex, i))}</small>` : ''}</div>`;
+}
 function estimateDayMinutes(d){
   let sec = 0;
   (d.exercises || []).forEach(ex => {
     const series = ex.series || 1;
-    const setSec = estimateSetSec(ex.reps);
+    const workSec = repsList(ex).reduce((acc, r) => acc + estimateSetSec(r), 0);
     if((ex.category || 'strength') === 'strength'){
       const rest = getRestSec(ex.id, ex.rest_sec || 0);
-      sec += series * setSec + Math.max(0, series - 1) * rest + 60; // + cambio de ejercicio / armar máquina
+      sec += workSec + Math.max(0, series - 1) * rest + 60; // + cambio de ejercicio / armar máquina
     } else {
-      sec += series * setSec + 15;
+      sec += workSec + 15;
     }
   });
   if(!sec) return 0;
@@ -1386,7 +1407,7 @@ function renderExerciseCard(ex, dayId, isFirst, isLast){
           ${ex.img ? `<img class="ex-thumb" src="${escHtml(ex.img)}" onerror="this.style.display='none'">` : ''}
           <div style="flex:1;">
             <div class="ex-name">${escHtml(ex.name)} <span id="ex-done-badge-${ex.id}" class="hidden" style="color:var(--green);">✅</span></div>
-            <div class="ex-meta">${ex.series} series × ${escHtml(ex.reps)} · ${ex.rest_sec}s descanso</div>
+            <div class="ex-meta">${escHtml(seriesText(ex))} · ${ex.rest_sec}s descanso</div>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:3px;">
@@ -1488,9 +1509,9 @@ function renderSetRows(exId, presetLogs, suggestedLogs){
     const rVal = (log && log.reps != null) ? log.reps : ((suggestion && suggestion.reps != null) ? suggestion.reps : '');
     html += `
       <div class="set-row">
-        <div class="set-num">${i}</div>
+        ${setNumHtml(ex, i)}
         <input type="number" inputmode="decimal" placeholder="kg" id="w-${exId}-${i}" value="${wVal}">
-        <input type="number" inputmode="numeric" placeholder="${escHtml(ex.reps)}" id="r-${exId}-${i}" value="${rVal}">
+        <input type="number" inputmode="numeric" placeholder="${escHtml(repsFor(ex, i))}" id="r-${exId}-${i}" value="${rVal}">
         <button class="set-save${savedClass}" id="save-${exId}-${i}" onclick="saveSet('${exId}',${i})">✓</button>
       </div>`;
   }
@@ -1668,7 +1689,7 @@ async function adjustExerciseSeries(exId, delta){
   if(error){ showSaveError(error); return; }
   ex.series = newSeries;
   const metaEl = document.querySelector(`#excard-${exId} .ex-meta`);
-  if(metaEl) metaEl.textContent = `${ex.series} series × ${ex.reps} · ${ex.rest_sec}s descanso`;
+  if(metaEl) metaEl.textContent = `${seriesText(ex)} · ${ex.rest_sec}s descanso`;
   const valEl = document.getElementById('ex-series-val-' + exId);
   if(valEl) valEl.textContent = ex.series;
   renderSetRows(exId);
@@ -1986,7 +2007,7 @@ function updateTimerUI(){
   document.getElementById('timerExName').textContent = s.ex.name;
   document.getElementById('tSerie').textContent = s.currentSerie;
   document.getElementById('tTotal').textContent = s.totalSeries;
-  document.getElementById('tReps').textContent = s.ex.reps;
+  document.getElementById('tReps').textContent = repsFor(s.ex, Math.min(s.currentSerie, s.totalSeries));
   document.getElementById('tRestSec').textContent = s.restSec + 's';
   const cuesBox = document.getElementById('timerCuesBox');
   if(cuesBox && s.ex.cues) cuesBox.innerHTML = `<b>Tempo:</b> ${escHtml(s.ex.tempo||'Controlado')}<ul>${(s.ex.cues||[]).map(c=>`<li>${escHtml(c)}</li>`).join('')}</ul>`;
@@ -2074,7 +2095,7 @@ function renderExerciseCardSession(ex){
         ${ex.img ? `<img class="ex-thumb" src="${escHtml(ex.img)}" onerror="this.style.display='none'">` : ''}
         <div style="flex:1;">
           <div class="ex-name">${escHtml(ex.name)} <span id="sm-ex-done-badge-${ex.id}" class="hidden" style="color:var(--green);">✅</span></div>
-          <div class="ex-meta">${ex.series} series × ${escHtml(ex.reps)} · ${ex.rest_sec}s descanso</div>
+          <div class="ex-meta">${escHtml(seriesText(ex))} · ${ex.rest_sec}s descanso</div>
         </div>
       </div>
       <div class="ex-detail" id="sm-exdetail-${ex.id}">
@@ -2105,9 +2126,9 @@ function renderSetRowsSession(exId, presetLogs, suggestedLogs){
     const rVal = (log && log.reps != null) ? log.reps : ((suggestion && suggestion.reps != null) ? suggestion.reps : '');
     html += `
       <div class="set-row">
-        <div class="set-num">${i}</div>
+        ${setNumHtml(ex, i)}
         <input type="number" inputmode="decimal" placeholder="kg" id="sm-w-${exId}-${i}" value="${wVal}">
-        <input type="number" inputmode="numeric" placeholder="${escHtml(ex.reps)}" id="sm-r-${exId}-${i}" value="${rVal}">
+        <input type="number" inputmode="numeric" placeholder="${escHtml(repsFor(ex, i))}" id="sm-r-${exId}-${i}" value="${rVal}">
         <button class="set-save${savedClass}" id="sm-save-${exId}-${i}" onclick="saveSetSession('${exId}',${i})">✓</button>
       </div>`;
   }
@@ -3234,7 +3255,7 @@ function openTeamPlan(id){
         <span style="font-weight:400;font-size:.7rem;color:var(--muted);">${durationLabel(d)}${weekdaysLabel(d.weekdays)}</span></div>
       ${(d.exercises || []).map(ex => `<div class="mob-pose-row">
         <div style="flex:1;min-width:0;font-size:.82rem;">${escHtml(ex.name)}${videoFor(ex) ? ' <span title="Tiene video">🎬</span>' : ''}</div>
-        <div class="ex-meta">${escHtml(ex.series)} × ${escHtml(ex.reps)}</div>
+        <div class="ex-meta">${repsVary(ex) ? escHtml(repsList(ex).join(REPS_SEP)) : `${escHtml(ex.series)} × ${escHtml(ex.reps)}`}</div>
       </div>`).join('')}`).join('');
   document.getElementById('teamPlanOverlay').classList.add('show');
 }
@@ -3467,9 +3488,12 @@ function renderTeamEditor(){
           </div>
           <div class="te-fields">
             <label>Series<input type="number" inputmode="numeric" min="1" max="12" value="${escHtml(ex.series)}" onchange="setTeamExField(${di},${i},'series',this)"></label>
-            <label>Reps<input type="text" value="${escHtml(ex.reps)}" onchange="setTeamExField(${di},${i},'reps',this)"></label>
+            ${repsVary(ex) ? '' : `<label>Reps<input type="text" value="${escHtml(ex.reps)}" onchange="setTeamExField(${di},${i},'reps',this)"></label>`}
             <label>Descanso (s)<input type="number" inputmode="numeric" min="0" max="600" value="${escHtml(ex.rest_sec)}" onchange="setTeamExField(${di},${i},'rest_sec',this)"></label>
           </div>
+          ${repsVary(ex) ? `<div class="te-reps">${repsList(ex).map((r, s) =>
+            `<label>Serie ${s + 1}<input type="text" value="${escHtml(r)}" onchange="setTeamSerieReps(${di},${i},${s},this)"></label>`).join('')}</div>` : ''}
+          ${ex.series > 1 ? `<button class="te-reps-toggle" onclick="toggleTeamRepsVary(${di},${i})">${repsVary(ex) ? '↩ Usar las mismas reps en todas' : '🔢 Reps distintas en cada serie'}</button>` : ''}
         </div>`).join('')}
       <button class="add-btn" onclick="openAddEx('team:${di}')">＋ Agregar ejercicio</button>
     </div>`).join('');
@@ -3499,13 +3523,32 @@ function toggleTeamWeekday(di, val){
 }
 function setTeamExField(di, i, field, input){
   const ex = teamDraft.days[di].exercises[i];
-  if(field === 'reps') ex.reps = input.value.trim() || '10';
-  else {
+  if(field === 'reps'){
+    ex.reps = input.value.trim() || '10';
+    if(repsVary(ex)) ex.series = Math.min(12, Math.max(ex.series, ex.reps.split(REPS_SEP).length)); // escribió "12 / 10 / 8" a mano
+  } else {
     const [min, max, def] = field === 'series' ? [1, 12, 3] : [0, 600, 60];
     const n = parseInt(input.value, 10);
     ex[field] = Number.isNaN(n) ? def : Math.max(min, Math.min(max, n));
   }
+  if(field !== 'rest_sec'){
+    if(repsVary(ex)) ex.reps = repsList(ex).join(REPS_SEP); // un valor por serie
+    renderTeamEditor();
+    return;
+  }
   input.value = ex[field];
+}
+function toggleTeamRepsVary(di, i){
+  const ex = teamDraft.days[di].exercises[i];
+  ex.reps = repsVary(ex) ? repsFor(ex, 1) : Array(ex.series).fill(ex.reps).join(REPS_SEP);
+  renderTeamEditor();
+}
+function setTeamSerieReps(di, i, serie, input){
+  const ex = teamDraft.days[di].exercises[i];
+  const vals = repsList(ex);
+  vals[serie] = input.value.trim().replace(/\s+\/\s+/g, '/') || vals[serie];
+  input.value = vals[serie];
+  ex.reps = vals.join(REPS_SEP);
 }
 function moveTeamExercise(di, i, dir){
   const list = teamDraft.days[di].exercises, j = i + dir;
@@ -3519,6 +3562,9 @@ async function saveTeamRoutine(){
   if(!d.name.trim()){ showToast('⚠️ Ponle un nombre a la rutina', true); return; }
   if(!d.days.length || d.days.some(x => !x.exercises.length)){ showToast('⚠️ Cada día necesita al menos un ejercicio', true); return; }
   if(d.days.some(x => !x.name.trim())){ showToast('⚠️ Ponle nombre a cada día', true); return; }
+  d.days.forEach(x => x.exercises.forEach(ex => { // todas iguales: se guarda como un solo valor
+    if(repsVary(ex) && new Set(repsList(ex)).size === 1) ex.reps = repsFor(ex, 1);
+  }));
   const row = { kind:'plan', name:d.name.trim(), icon:d.icon.trim() || '🏋️', description:d.description.trim(), config:{ days:d.days } };
   const { error } = d.id
     ? await sb.from('team_routines').update(row).eq('id', d.id)
