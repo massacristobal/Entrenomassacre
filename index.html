@@ -321,6 +321,22 @@
     <div id="adminBody"></div>
   </div>
 
+  <!-- ADMIN: CALENDARIOS DE LAS PERSONAS -->
+  <div class="tab-panel" id="panel-personas">
+    <button class="icon-btn" id="peopleBack" style="width:auto;padding:0 12px;margin-bottom:12px;font-size:.78rem;" onclick="peopleBack()">‹ Administrar</button>
+    <h2 id="peopleTitle" style="font-size:1.3rem;margin-bottom:10px;overflow-wrap:anywhere;">Calendarios</h2>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+      <button class="icon-btn" aria-label="Mes anterior" onclick="peopleShiftMonth(-1)">‹</button>
+      <div id="peopleMonthLabel" style="font-weight:700;font-size:.95rem;text-transform:capitalize;"></div>
+      <button class="icon-btn" aria-label="Mes siguiente" onclick="peopleShiftMonth(1)">›</button>
+    </div>
+    <div id="peopleBody"></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:.6rem;color:var(--muted);margin:10px 0 14px;">
+      <span>🟩 Hecho</span><span>┅ Planificado</span><span style="color:var(--danger)">🟥 Atrasado</span>
+    </div>
+    <div id="peopleDayDetail"></div>
+  </div>
+
   <!-- TAB: CALENDARIO -->
   <div class="tab-panel" id="panel-calendario">
     <button class="icon-btn" style="width:auto;padding:0 12px;margin-bottom:12px;font-size:.78rem;" onclick="switchTab('inicio')">‹ Inicio</button>
@@ -335,6 +351,7 @@
     </div>
     <div id="calDayDetail" class="empty-state" style="padding:16px;">Toca un día para ver el detalle.</div>
     <button class="add-btn" onclick="openLogPast()">＋ Agregar sesión pasada</button>
+    <div style="font-size:.66rem;color:var(--muted);text-align:center;margin-top:10px;">Los administradores pueden ver tu calendario de entrenamientos.</div>
   </div>
 
   <!-- TAB: HÁBITOS -->
@@ -781,6 +798,7 @@ async function handleLogout(){
   await sb.auth.signOut();
   currentUser = null;
   IS_ADMIN = false;
+  PEOPLE = []; peopleSelected = null;
   document.getElementById('adminBtn').classList.add('hidden');
   switchTabPanel('inicio');
   document.getElementById('mainApp').classList.add('hidden');
@@ -816,6 +834,7 @@ function switchTabPanel(name){
 function switchTab(name){
   switchTabPanel(name);
   if(name === 'admin') renderAdmin();
+  if(name === 'personas') loadPeople();
   if(name === 'rutina') loadTeam().then(renderTeamPlans);
   if(name === 'inicio') renderInicio();
   if(name === 'progreso') loadProgressExerciseList();
@@ -3288,6 +3307,7 @@ function renderAdmin(){
   const list = kind => TEAM_ROUTINES.filter(r => r.kind === kind).map(card).join('');
   document.getElementById('adminBody').innerHTML = `
     <div style="font-size:.78rem;color:var(--muted);line-height:1.45;">Lo que publiques aquí lo ven todas las personas con cuenta. Los borradores solo los ven los administradores.</div>
+    <button class="add-btn" style="margin-top:14px;" onclick="openPeople()">👥 Ver calendarios de las personas</button>
     ${head('Rutinas')}${list('plan')}
     <button class="add-btn" onclick="openTeamEditor()">＋ Nueva rutina</button>
     ${head('Circuitos')}${list('circuit')}
@@ -3308,6 +3328,99 @@ async function toggleTeamPublished(id){
   if(error){ showSaveError(error); return; }
   showToast(r.published ? '🙈 Oculta' : '📢 Publicada para todos');
   await refreshAdmin();
+}
+
+// ── CALENDARIOS DE LAS PERSONAS (solo lectura, solo administradores) ──
+let PEOPLE = [];            // respuesta de admin_calendar(), con byDate agregado
+let peopleSelected = null;  // user_id, o null para ver la lista
+let peopleMonth = new Date();
+let peopleRequest = 0;
+function openPeople(){
+  peopleSelected = null;
+  peopleMonth = new Date(); peopleMonth.setDate(1);
+  switchTab('personas');
+}
+function peopleBack(){
+  if(!peopleSelected){ switchTab('admin'); return; }
+  peopleSelected = null;
+  renderPeople();
+}
+function peopleShiftMonth(delta){ peopleMonth.setMonth(peopleMonth.getMonth() + delta); loadPeople(); }
+function selectPerson(id){ peopleSelected = id; renderPeople(); window.scrollTo(0, 0); }
+function personName(p){ return (p.name || (p.email || '').split('@')[0] || 'Sin nombre') + (p.user_id === currentUser.id ? ' (tú)' : ''); }
+async function loadPeople(){
+  const request = ++peopleRequest;
+  const y = peopleMonth.getFullYear(), m = peopleMonth.getMonth();
+  document.getElementById('peopleMonthLabel').textContent = peopleMonth.toLocaleDateString('es-CL', { month:'long', year:'numeric' });
+  document.getElementById('peopleDayDetail').innerHTML = '';
+  document.getElementById('peopleBody').innerHTML = '<div class="empty-state">Cargando…</div>';
+  const { data, error } = await sb.rpc('admin_calendar', { p_from: localDateStr(new Date(y, m, 1)), p_to: localDateStr(new Date(y, m + 1, 0)) });
+  if(request !== peopleRequest || !currentUser) return; // ya se pidió otro mes
+  if(error){
+    console.warn('Calendarios:', error.message);
+    document.getElementById('peopleBody').innerHTML = `<div class="empty-state">⚠️ No se pudieron cargar los calendarios.<br>${escHtml(error.message)}</div>`;
+    return;
+  }
+  PEOPLE = (data || []).map(p => {
+    const byDate = {};
+    p.sessions.forEach(s => (byDate[s.session_date] = byDate[s.session_date] || []).push(s));
+    return { ...p, byDate };
+  }).sort((a, b) => (b.last_session || '').localeCompare(a.last_session || ''));
+  renderPeople();
+}
+function renderPeople(){
+  const body = document.getElementById('peopleBody');
+  const p = PEOPLE.find(x => x.user_id === peopleSelected);
+  document.getElementById('peopleDayDetail').innerHTML = '';
+  document.getElementById('peopleBack').textContent = p ? '‹ Todas las personas' : '‹ Administrar';
+  document.getElementById('peopleTitle').textContent = p ? personName(p) : 'Calendarios';
+  const summary = (person, cells) => {
+    const done = person.sessions.filter(s => !isMobilitySession(s)).length;
+    const mob = person.sessions.length - done;
+    const missed = cells.filter(c => c.st.status === 'missed').length;
+    const ago = person.last_session ? daysSince(person.last_session) : null;
+    return `${done} entreno${done === 1 ? '' : 's'}${mob ? ` · ${mob} de movilidad` : ''}${missed ? ` · <span style="color:var(--danger);">${missed} atrasado${missed === 1 ? '' : 's'}</span>` : ''}
+      <br>Última sesión: ${ago === null ? 'todavía ninguna' : ago <= 0 ? 'hoy' : ago === 1 ? 'ayer' : `hace ${ago} días`}`;
+  };
+  if(p){
+    const cells = calMonthDays(peopleMonth, p.byDate, p.days, p.joined);
+    body.innerHTML = `<div class="ex-meta" style="margin-bottom:12px;overflow-wrap:anywhere;">${escHtml(p.email)}<br>${summary(p, cells)}</div>
+      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;">${calGridHtml(peopleMonth, p.byDate, p.days, 'showPersonDay', p.joined)}</div>`;
+    document.getElementById('peopleDayDetail').innerHTML = '<div class="empty-state" style="padding:16px;">Toca un día para ver el detalle.</div>';
+    return;
+  }
+  body.innerHTML = PEOPLE.map(x => {
+    const cells = calMonthDays(peopleMonth, x.byDate, x.days, x.joined);
+    return `<div class="day-card" style="padding:12px 14px;margin-bottom:10px;cursor:pointer;" onclick="selectPerson('${x.user_id}')">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div style="flex:1;min-width:0;">
+          <div style="font-weight:700;font-size:.9rem;overflow-wrap:anywhere;">${escHtml(personName(x))}</div>
+          <div class="ex-meta">${summary(x, cells)}</div>
+        </div><span style="color:var(--muted);">›</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(${cells.length},1fr);gap:2px;margin-top:10px;">${cells.map(c =>
+        `<div style="height:16px;border-radius:2px;box-sizing:border-box;${calDayStyle(c.st, false).replace('2px dashed', '1px dashed')}${c.isToday ? 'outline:1px solid var(--text);' : ''}"></div>`).join('')}</div>
+    </div>`;
+  }).join('') || '<div class="empty-state">Todavía no hay personas con cuenta.</div>';
+}
+function showPersonDay(dateStr){
+  const p = PEOPLE.find(x => x.user_id === peopleSelected);
+  if(!p) return;
+  const sessions = p.byDate[dateStr] || [];
+  const doneIds = new Set(sessions.map(s => s.day_id).filter(Boolean));
+  const weekday = new Date(dateStr + 'T00:00:00').getDay();
+  const isPast = dateStr < localDateStr();
+  const planned = isPast && dateStr < p.joined ? [] : p.days.filter(d => (d.weekdays || []).includes(weekday) && !doneIds.has(d.id));
+  const row = (border, color, text) => `<div style="background:var(--card);border:1px ${border};border-radius:10px;padding:10px 12px;margin-bottom:6px;font-weight:700;font-size:.85rem;color:${color};overflow-wrap:anywhere;">${text}</div>`;
+  document.getElementById('peopleDayDetail').innerHTML =
+    `<div style="font-size:.7rem;color:var(--muted);margin-bottom:8px;letter-spacing:1px;">${dateStr}</div>`
+    + sessions.map(s => {
+        const d = p.days.find(x => x.id === s.day_id);
+        return row('solid var(--green)', 'var(--green)', `✅ ${sessionIcon(s)} ${escHtml(d ? d.name : (s.notes || 'Sesión suelta'))}`);
+      }).join('')
+    + planned.map(d => row(isPast ? 'solid var(--danger)' : 'dashed var(--border)', isPast ? 'var(--danger)' : 'var(--muted)',
+        `${DAY_TYPE_ICON[d.day_type] || '✨'} ${escHtml(d.name)} <span style="font-weight:400;">— ${isPast ? 'atrasado' : 'planificado'}</span>`)).join('')
+    + (sessions.length || planned.length ? '' : '<div style="font-size:.78rem;color:var(--muted);">Nada planificado ni registrado.</div>');
 }
 
 // ── EDITOR DE RUTINAS DEL EQUIPO ──
@@ -3562,6 +3675,30 @@ function calShiftMonth(delta){
   calCurrentMonth.setMonth(calCurrentMonth.getMonth() + delta);
   renderCalendar();
 }
+function calDayStyle(st, isToday){
+  let style = 'background:var(--card);color:var(--muted);border:1px solid var(--border);';
+  if(st.status === 'done') style = `background:${st.color};color:#000;border:1px solid ${st.color};font-weight:700;`;
+  else if(st.status === 'pending') style = `background:var(--card);color:${st.color};border:2px dashed ${st.color};font-weight:700;`;
+  else if(st.status === 'missed') style = `background:rgba(239,68,68,.12);color:var(--danger);border:1px solid var(--danger);font-weight:700;`;
+  return isToday ? style + 'box-shadow:0 0 0 2px var(--text) inset;' : style;
+}
+// Estado de cada fecha del mes. joined: antes de esa fecha nada cuenta como atrasado.
+function calMonthDays(monthDate, sessionsByDate, days, joined){
+  const year = monthDate.getFullYear(), month = monthDate.getMonth(), todayStr = localDateStr();
+  return Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, i) => {
+    const date = new Date(year, month, i + 1), dateStr = localDateStr(date);
+    let st = getDateStatus(dateStr, date.getDay(), todayStr, sessionsByDate, days);
+    if(st.status === 'missed' && joined && dateStr < joined) st = { status:'none', color:null };
+    return { day:i + 1, dateStr, st, isToday: dateStr === todayStr };
+  });
+}
+function calGridHtml(monthDate, sessionsByDate, days, clickFn, joined){
+  const startWeekday = (new Date(monthDate.getFullYear(), monthDate.getMonth(), 1).getDay() + 6) % 7; // lunes=0
+  return ['L','M','M','J','V','S','D'].map(h => `<div style="text-align:center;font-size:.62rem;color:var(--muted);">${h}</div>`).join('')
+    + '<div></div>'.repeat(startWeekday)
+    + calMonthDays(monthDate, sessionsByDate, days, joined).map(c =>
+      `<div onclick="${clickFn}('${c.dateStr}')" style="aspect-ratio:1;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:.72rem;cursor:pointer;box-sizing:border-box;${calDayStyle(c.st, c.isToday)}">${c.day}</div>`).join('');
+}
 async function renderCalendar(){
   const year = calCurrentMonth.getFullYear();
   const month = calCurrentMonth.getMonth();
@@ -3579,33 +3716,14 @@ async function renderCalendar(){
     calSessionsCache[s.session_date].push(s);
   });
 
-  const startWeekday = (firstOfMonth.getDay() + 6) % 7; // lunes=0
-  const daysInMonth = lastOfMonth.getDate();
-  const todayStr = localDateStr();
-
-  const headers = ['L','M','M','J','V','S','D'].map(h => `<div style="text-align:center;font-size:.62rem;color:var(--muted);">${h}</div>`).join('');
-  let cellsHtml = '';
-  for(let i=0; i<startWeekday; i++) cellsHtml += `<div></div>`;
-  for(let d=1; d<=daysInMonth; d++){
-    const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-    const weekday = new Date(year, month, d).getDay();
-    const st = getDateStatus(dateStr, weekday, todayStr);
-    const isToday = dateStr === todayStr;
-    let style = 'background:var(--card);color:var(--muted);border:1px solid var(--border);';
-    if(st.status === 'done') style = `background:${st.color};color:#000;border:1px solid ${st.color};font-weight:700;`;
-    else if(st.status === 'pending') style = `background:var(--card);color:${st.color};border:2px dashed ${st.color};font-weight:700;`;
-    else if(st.status === 'missed') style = `background:rgba(239,68,68,.12);color:var(--danger);border:1px solid var(--danger);font-weight:700;`;
-    if(isToday) style += 'box-shadow:0 0 0 2px var(--text) inset;';
-    cellsHtml += `<div onclick="showCalDay('${dateStr}')" style="aspect-ratio:1;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:.72rem;cursor:pointer;box-sizing:border-box;${style}">${d}</div>`;
-  }
-  document.getElementById('calGrid').innerHTML = headers + cellsHtml;
+  document.getElementById('calGrid').innerHTML = calGridHtml(calCurrentMonth, calSessionsCache, DAYS, 'showCalDay');
   document.getElementById('calDayDetail').innerHTML = `Toca un día para ver el detalle.`;
 }
 // Determina el estado de una fecha: hecho / planificado (pendiente, hoy o futuro) / atrasado (planificado y no cumplido, ya pasó) / sin plan
-function getDateStatus(dateStr, weekday, todayStr){
-  const sessions = calSessionsCache[dateStr] || [];
+function getDateStatus(dateStr, weekday, todayStr, sessionsByDate = calSessionsCache, days = DAYS){
+  const sessions = sessionsByDate[dateStr] || [];
   const trainSessions = sessions.filter(s => !isMobilitySession(s));
-  const plannedDays = DAYS.filter(d => (d.weekdays||[]).includes(weekday));
+  const plannedDays = days.filter(d => (d.weekdays||[]).includes(weekday));
   if(trainSessions.length) return { status:'done', color: isCircuitSession(trainSessions[0]) ? CAL_TYPE_COLOR.circuit : (CAL_TYPE_COLOR[trainSessions[0].day_type] || '#a855f7') };
   if(plannedDays.length){
     if(dateStr < todayStr) return { status:'missed', color:'var(--danger)' };
