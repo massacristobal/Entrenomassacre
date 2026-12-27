@@ -26,12 +26,14 @@
   .hidden{display:none !important;}
 
   /* AUTH */
-  #authScreen{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;}
-  #authScreen h1{font-size:2.4rem;color:var(--accent);margin-bottom:4px;}
-  #authScreen p{color:var(--muted);font-size:.85rem;margin-bottom:24px;}
+  #authScreen,#bootScreen{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;}
+  #authScreen h1,#bootScreen h1{font-size:2.4rem;color:var(--accent);margin-bottom:4px;}
+  #authScreen p,#bootScreen p{color:var(--muted);font-size:.85rem;margin-bottom:24px;}
   .auth-box{width:100%;max-width:340px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px;}
   .auth-box input{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px 12px;font-size:.85rem;margin-bottom:10px;outline:none;}
   .auth-box input:focus{border-color:var(--accent);}
+  #bootScreen{text-align:center;}
+  #bootActions{width:100%;max-width:320px;}
   .auth-btn{width:100%;background:var(--accent);color:#000;border:none;border-radius:8px;padding:11px;font-weight:700;font-size:.85rem;margin-top:4px;}
   .auth-toggle{text-align:center;margin-top:14px;font-size:.78rem;color:var(--muted);}
   .auth-toggle span{color:var(--accent3);cursor:pointer;}
@@ -200,7 +202,29 @@
 <body>
 
 <!-- AUTH -->
-<div id="authScreen">
+<!-- ENTRANDO: se ve mientras se revisa si hay una sesión guardada -->
+<div id="bootScreen">
+  <h1>ENTRENOMASSA</h1>
+  <p id="bootMsg">Entrando…</p>
+  <div id="bootActions" class="hidden">
+    <button class="auth-btn" onclick="location.reload()">🔄 Reintentar</button>
+    <button class="auth-btn" style="background:none;color:var(--muted);border:1px solid var(--border);margin-top:8px;" onclick="showAuthScreen()">Iniciar sesión de nuevo</button>
+  </div>
+</div>
+<script>
+// aparte del código principal, para que funcione aunque algo no haya cargado
+function bootSlow(){
+  document.getElementById('bootMsg').textContent = 'La conexión está lenta. Tu sesión sigue guardada.';
+  document.getElementById('bootActions').classList.remove('hidden');
+}
+function showAuthScreen(){
+  document.getElementById('bootScreen').classList.add('hidden');
+  document.getElementById('authScreen').classList.remove('hidden');
+}
+setTimeout(bootSlow, 8000);
+</script>
+
+<div id="authScreen" class="hidden">
   <h1>ENTRENOMASSA</h1>
   <p>Tu entrenamiento, a tu manera.</p>
   <div class="auth-box">
@@ -820,7 +844,11 @@ async function handleGoogleAuth(){
 async function handleLogout(){
   if(!confirm('¿Cerrar sesión?')) return;
   await sb.auth.signOut();
+  onLoggedOut();
+}
+function onLoggedOut(){
   currentUser = null;
+  document.querySelectorAll('.sheet-overlay.show, #sessionModeOverlay.show').forEach(o => o.classList.remove('show'));
   IS_ADMIN = false;
   PEOPLE = []; peopleSelected = null;
   MY_COMMENTS = [];
@@ -828,10 +856,12 @@ async function handleLogout(){
   switchTabPanel('inicio');
   document.getElementById('mainApp').classList.add('hidden');
   document.getElementById('tabbar').classList.add('hidden');
-  document.getElementById('authScreen').classList.remove('hidden');
+  showAuthScreen();
 }
 async function onLoggedIn(user){
+  if(currentUser && currentUser.id === user.id) return; // ya está adentro
   currentUser = user;
+  document.getElementById('bootScreen').classList.add('hidden');
   document.getElementById('authScreen').classList.add('hidden');
   document.getElementById('mainApp').classList.remove('hidden');
   document.getElementById('tabbar').classList.remove('hidden');
@@ -841,10 +871,37 @@ async function onLoggedIn(user){
   await loadDays();
   renderInicio();
 }
-(async function initAuth(){
-  const { data } = await sb.auth.getSession();
-  if(data.session) await onLoggedIn(data.session.user);
-})();
+const SESSION_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
+function hasSavedSession(){ try{ return !!localStorage.getItem(SESSION_KEY); }catch(e){ return false; } }
+async function checkSession(){
+  let session = null;
+  try{ session = (await sb.auth.getSession()).data.session; }catch(e){ console.warn('Sesión:', e.message); }
+  if(currentUser) return;
+  if(session) await onLoggedIn(session.user);
+  else if(hasSavedSession()){ bootSlow(); reloadWhenOnline(); } // no se pudo renovar por la conexión: la sesión sigue siendo válida
+  else showAuthScreen();
+}
+// supabase-js no reintenta hasta 60 s después de un fallo; recargar cuando vuelve la conexión es más rápido
+let bootRetryTimer = null;
+function reloadWhenOnline(){
+  clearInterval(bootRetryTimer);
+  bootRetryTimer = setInterval(async () => {
+    const waiting = () => !currentUser && !document.getElementById('bootScreen').classList.contains('hidden');
+    if(!waiting()){ clearInterval(bootRetryTimer); return; }
+    try{
+      const res = await fetch(`${SUPABASE_URL}/auth/v1/health`, { headers:{ apikey: SUPABASE_KEY }, cache:'no-store' });
+      if(res.ok && waiting()){ clearInterval(bootRetryTimer); location.reload(); }
+    }catch(e){ /* sigue sin conexión */ }
+  }, 5000);
+}
+sb.auth.onAuthStateChange((event, session) => {
+  // fuera del callback: supabase-js no permite consultas aquí dentro
+  setTimeout(() => {
+    if(event === 'SIGNED_OUT' && currentUser) onLoggedOut();
+    else if(session && !currentUser && (event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION')) onLoggedIn(session.user);
+  }, 0);
+});
+checkSession();
 
 // ═══════════════════════════════════════════
 // TABS
