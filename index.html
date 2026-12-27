@@ -342,6 +342,7 @@
       <span>🟩 Hecho</span><span>┅ Planificado</span><span style="color:var(--danger)">🟥 Atrasado</span>
     </div>
     <div id="peopleDayDetail"></div>
+    <div id="peopleComments"></div>
   </div>
 
   <!-- TAB: CALENDARIO -->
@@ -407,6 +408,22 @@
 </div>
 
 <!-- LOG PAST SESSION SHEET -->
+<div class="sheet-overlay" id="commentOverlay" onclick="if(event.target===this)closeComments()">
+  <div class="sheet">
+    <div class="sheet-head"><h3>💬 Comentarios</h3><button class="icon-btn" aria-label="Cerrar" onclick="closeComments()">✕</button></div>
+    <div id="commentExName" style="font-weight:700;font-size:.95rem;margin-bottom:10px;"></div>
+    <div class="type-pick" id="commentKindPick">
+      <button data-kind="molestia" onclick="pickCommentKind('molestia')">🤕 Molestia</button>
+      <button data-kind="tecnica" onclick="pickCommentKind('tecnica')">🎯 Técnica</button>
+      <button data-kind="otro" onclick="pickCommentKind('otro')">💬 Otro</button>
+    </div>
+    <textarea id="commentBody" maxlength="500" style="width:100%;background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px;font-size:1rem;margin-bottom:8px;min-height:80px;font-family:inherit;resize:vertical;"></textarea>
+    <button class="sheet-btn" id="commentSave" onclick="saveComment()">Guardar comentario</button>
+    <div style="font-size:.68rem;color:var(--muted);text-align:center;margin-top:8px;">Lo ven solo tú y los administradores.</div>
+    <div id="commentList" style="margin-top:14px;"></div>
+  </div>
+</div>
+
 <div class="sheet-overlay" id="logPastOverlay" onclick="if(event.target===this)closeLogPast()">
   <div class="sheet">
     <div class="sheet-head"><h3>＋ Sesión pasada</h3><button class="icon-btn" onclick="closeLogPast()">✕</button></div>
@@ -806,6 +823,7 @@ async function handleLogout(){
   currentUser = null;
   IS_ADMIN = false;
   PEOPLE = []; peopleSelected = null;
+  MY_COMMENTS = [];
   document.getElementById('adminBtn').classList.add('hidden');
   switchTabPanel('inicio');
   document.getElementById('mainApp').classList.add('hidden');
@@ -819,7 +837,7 @@ async function onLoggedIn(user){
   document.getElementById('tabbar').classList.remove('hidden');
   const label = (user.email || '?')[0].toUpperCase();
   document.getElementById('userAvatar').textContent = label;
-  await loadTeam();
+  await Promise.all([loadTeam(), loadMyComments()]);
   await loadDays();
   renderInicio();
 }
@@ -1442,6 +1460,7 @@ function renderExerciseCard(ex, dayId, isFirst, isLast){
         <textarea id="notes-${ex.id}" placeholder="Notas — variación, mejora, qué agarre usar, etc."
           onblur="saveExerciseNotes('${ex.id}')"
           style="width:100%;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:8px 10px;font-size:.76rem;font-family:inherit;margin-top:8px;resize:vertical;min-height:38px;">${escHtml(ex.notes)}</textarea>
+        <button class="ex-btn-sm" style="width:100%;margin-top:8px;" data-comments="${escHtml(progressKey(ex))}" onclick="openComments('${ex.id}')">${commentBtnText(progressKey(ex))}</button>
         <div class="ex-row-btns">
           <button class="ex-btn-sm timer" onclick="launchTimer('${ex.id}')">⏱ Cronómetro</button>
           <button class="ex-btn-sm danger" onclick="deleteExercise('${ex.id}','${dayId}')">🗑 Quitar</button>
@@ -1682,6 +1701,85 @@ async function deleteExercise(exId, dayId){
   if(error){ showSaveError(error); return; }
   await loadDays();
   document.getElementById('daybody-' + dayId).classList.add('open');
+}
+// ── COMENTARIOS POR EJERCICIO ── los leen la persona y los administradores
+const COMMENT_KINDS = {
+  molestia: { icon:'🤕', label:'Molestia', hint:'¿Dónde y cuándo te molesta? Ej: hombro derecho al bajar' },
+  tecnica: { icon:'🎯', label:'Técnica', hint:'¿Cómo lo haces o qué te cuesta? Ej: agarre más cerrado' },
+  otro: { icon:'💬', label:'Otro', hint:'Escribe tu comentario' },
+};
+let MY_COMMENTS = [];     // los propios, del más nuevo al más antiguo
+let commentDraft = null;  // { key, name, kind }
+let commentBusy = false;
+async function loadMyComments(){
+  const { data, error } = await sb.from('exercise_comments').select('*').eq('user_id', currentUser.id).order('created_at', { ascending:false }).limit(500);
+  if(error){ console.warn('Comentarios:', error.message); return; }
+  MY_COMMENTS = data || [];
+}
+function commentBtnText(key){
+  const n = MY_COMMENTS.filter(c => c.ex_key === key).length;
+  return n ? `💬 Comentarios (${n})` : '💬 Comentar';
+}
+function commentHtml(c, opts){
+  const k = COMMENT_KINDS[c.kind] || COMMENT_KINDS.otro;
+  const when = new Date(c.created_at).toLocaleDateString('es-CL', { day:'numeric', month:'short', year:'numeric' });
+  return `<div style="background:var(--surface);border:1px solid ${c.kind === 'molestia' ? 'var(--danger)' : 'var(--border)'};border-radius:10px;padding:10px 12px;margin-bottom:6px;display:flex;gap:8px;align-items:flex-start;">
+    <div style="flex:1;min-width:0;">
+      ${opts.showExercise ? `<div style="font-weight:700;font-size:.84rem;overflow-wrap:anywhere;">${escHtml(c.exercise_name)}</div>` : ''}
+      <div style="font-size:.68rem;color:var(--muted);margin-bottom:3px;">${k.icon} ${k.label} · ${when}</div>
+      <div style="font-size:.84rem;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;">${escHtml(c.body)}</div>
+    </div>
+    ${opts.canDelete ? `<button class="icon-btn" style="flex:none;" aria-label="Borrar comentario" onclick="deleteComment('${c.id}')">🗑</button>` : ''}
+  </div>`;
+}
+function openComments(exId){
+  const ex = findExercise(exId);
+  if(!ex) return;
+  commentDraft = { key: progressKey(ex), name: ex.name };
+  document.getElementById('commentExName').textContent = ex.name;
+  document.getElementById('commentBody').value = '';
+  pickCommentKind('molestia');
+  renderCommentList();
+  document.getElementById('commentOverlay').classList.add('show');
+}
+function closeComments(){
+  if(document.getElementById('commentBody').value.trim() && !confirm('¿Cerrar sin guardar el comentario?')) return;
+  document.getElementById('commentOverlay').classList.remove('show');
+  commentDraft = null;
+}
+function pickCommentKind(kind){
+  commentDraft.kind = kind;
+  document.querySelectorAll('#commentKindPick button').forEach(b => b.classList.toggle('active', b.dataset.kind === kind));
+  document.getElementById('commentBody').placeholder = COMMENT_KINDS[kind].hint;
+}
+function renderCommentList(){
+  if(commentDraft) document.getElementById('commentList').innerHTML =
+    MY_COMMENTS.filter(c => c.ex_key === commentDraft.key).map(c => commentHtml(c, { canDelete:true })).join('');
+  document.querySelectorAll('[data-comments]').forEach(b => { b.textContent = commentBtnText(b.dataset.comments); });
+}
+async function saveComment(){
+  const input = document.getElementById('commentBody');
+  const body = input.value.trim();
+  if(commentBusy || !commentDraft) return;
+  if(!body){ showToast('⚠️ Escribe el comentario', true); return; }
+  commentBusy = true;
+  document.getElementById('commentSave').disabled = true;
+  const { error } = await sb.from('exercise_comments').insert({ user_id: currentUser.id, ex_key: commentDraft.key, exercise_name: commentDraft.name, kind: commentDraft.kind, body });
+  commentBusy = false;
+  document.getElementById('commentSave').disabled = false;
+  if(error){ showSaveError(error); return; }
+  input.value = '';
+  await loadMyComments();
+  renderCommentList();
+  showToast('✅ Comentario guardado');
+}
+async function deleteComment(id){
+  if(!confirm('¿Borrar este comentario?')) return;
+  const { error } = await sb.from('exercise_comments').delete().eq('id', id);
+  if(error){ showSaveError(error); return; }
+  await loadMyComments();
+  renderCommentList();
+  showToast('🗑 Comentario borrado');
 }
 async function saveExerciseNotes(exId){
   const val = document.getElementById('notes-' + exId).value;
@@ -2122,7 +2220,10 @@ function renderExerciseCardSession(ex){
         ${ex.notes ? `<div class="cues-box" style="border-color:var(--accent3);"><b>📝 Tu nota:</b> ${escHtml(ex.notes)}</div>` : ''}
         <div class="set-hint">Serie · Peso (kg) · Reps</div>
         <div id="sm-sets-${ex.id}"></div>
-        <button class="ex-btn-sm timer" style="width:100%;margin-top:8px;" onclick="launchTimer('${ex.id}')">⏱ Cronómetro</button>
+        <div class="ex-row-btns">
+          <button class="ex-btn-sm timer" onclick="launchTimer('${ex.id}')">⏱ Cronómetro</button>
+          <button class="ex-btn-sm" data-comments="${escHtml(progressKey(ex))}" onclick="openComments('${ex.id}')">${commentBtnText(progressKey(ex))}</button>
+        </div>
       </div>
     </div>`;
 }
@@ -3392,25 +3493,36 @@ async function loadPeople(){
   const y = peopleMonth.getFullYear(), m = peopleMonth.getMonth();
   document.getElementById('peopleMonthLabel').textContent = peopleMonth.toLocaleDateString('es-CL', { month:'long', year:'numeric' });
   document.getElementById('peopleDayDetail').innerHTML = '';
+  document.getElementById('peopleComments').innerHTML = '';
   document.getElementById('peopleBody').innerHTML = '<div class="empty-state">Cargando…</div>';
-  const { data, error } = await sb.rpc('admin_calendar', { p_from: localDateStr(new Date(y, m, 1)), p_to: localDateStr(new Date(y, m + 1, 0)) });
+  const [{ data, error }, comments] = await Promise.all([
+    sb.rpc('admin_calendar', { p_from: localDateStr(new Date(y, m, 1)), p_to: localDateStr(new Date(y, m + 1, 0)) }),
+    sb.from('exercise_comments').select('*').gte('created_at', new Date(y, m, 1).toISOString()).lt('created_at', new Date(y, m + 1, 1).toISOString()).order('created_at', { ascending:false }),
+  ]);
   if(request !== peopleRequest || !currentUser) return; // ya se pidió otro mes
   if(error){
     console.warn('Calendarios:', error.message);
     document.getElementById('peopleBody').innerHTML = `<div class="empty-state">⚠️ No se pudieron cargar los calendarios.<br>${escHtml(error.message)}</div>`;
     return;
   }
+  if(comments.error) console.warn('Comentarios:', comments.error.message);
   PEOPLE = (data || []).map(p => {
     const byDate = {};
     p.sessions.forEach(s => (byDate[s.session_date] = byDate[s.session_date] || []).push(s));
-    return { ...p, byDate };
+    return { ...p, byDate, comments: (comments.data || []).filter(c => c.user_id === p.user_id), commentsError: !!comments.error };
   }).sort((a, b) => (b.last_session || '').localeCompare(a.last_session || ''));
   renderPeople();
+}
+function commentSummary(p){
+  const n = p.comments.length, pain = p.comments.filter(c => c.kind === 'molestia').length;
+  if(!n) return '';
+  return `<br>💬 ${n} comentario${n === 1 ? '' : 's'}${pain ? ` · <span style="color:var(--danger);">🤕 ${pain} molestia${pain === 1 ? '' : 's'}</span>` : ''}`;
 }
 function renderPeople(){
   const body = document.getElementById('peopleBody');
   const p = PEOPLE.find(x => x.user_id === peopleSelected);
   document.getElementById('peopleDayDetail').innerHTML = '';
+  document.getElementById('peopleComments').innerHTML = '';
   document.getElementById('peopleBack').textContent = p ? '‹ Todas las personas' : '‹ Administrar';
   document.getElementById('peopleTitle').textContent = p ? personName(p) : 'Calendarios';
   const summary = (person, cells) => {
@@ -3419,13 +3531,16 @@ function renderPeople(){
     const missed = cells.filter(c => c.st.status === 'missed').length;
     const ago = person.last_session ? daysSince(person.last_session) : null;
     return `${done} entreno${done === 1 ? '' : 's'}${mob ? ` · ${mob} de movilidad` : ''}${missed ? ` · <span style="color:var(--danger);">${missed} atrasado${missed === 1 ? '' : 's'}</span>` : ''}
-      <br>Última sesión: ${ago === null ? 'todavía ninguna' : ago <= 0 ? 'hoy' : ago === 1 ? 'ayer' : `hace ${ago} días`}`;
+      <br>Última sesión: ${ago === null ? 'todavía ninguna' : ago <= 0 ? 'hoy' : ago === 1 ? 'ayer' : `hace ${ago} días`}${commentSummary(person)}`;
   };
   if(p){
     const cells = calMonthDays(peopleMonth, p.byDate, p.days, p.joined);
     body.innerHTML = `<div class="ex-meta" style="margin-bottom:12px;overflow-wrap:anywhere;">${escHtml(p.email)}<br>${summary(p, cells)}</div>
       <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;">${calGridHtml(peopleMonth, p.byDate, p.days, 'showPersonDay', p.joined)}</div>`;
     document.getElementById('peopleDayDetail').innerHTML = '<div class="empty-state" style="padding:16px;">Toca un día para ver el detalle.</div>';
+    document.getElementById('peopleComments').innerHTML = `<div style="font-size:.72rem;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin:18px 0 8px;">Comentarios del mes</div>`
+      + (p.commentsError ? '<div class="ex-meta">⚠️ No se pudieron cargar los comentarios.</div>'
+        : p.comments.map(c => commentHtml(c, { showExercise:true })).join('') || '<div class="ex-meta">Sin comentarios este mes.</div>');
     return;
   }
   body.innerHTML = PEOPLE.map(x => {
